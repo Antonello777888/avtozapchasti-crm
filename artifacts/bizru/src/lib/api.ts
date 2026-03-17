@@ -156,7 +156,7 @@ export function useUpdateProduct() {
 }
 export function useDeleteProduct() {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: (id: number) => del<any>(`/products/${id}`), onSuccess: () => qc.invalidateQueries({ queryKey: ["products"] }) });
+  return useMutation({ mutationFn: ({ id }: { id: number; cascade?: boolean }) => del<any>(`/products/${id}`), onSuccess: () => qc.invalidateQueries({ queryKey: ["products"] }) });
 }
 
 // ── Warehouse ──────────────────────────────────────────────
