@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { Link, useLocation } from "wouter";
 import { useOrders, useUpdateOrder, useDeleteOrder, apiGet } from "@/lib/api";
 import { Plus, Search, ShoppingCart, ChevronDown, GripVertical, Trash2, AlertTriangle, X, FileText, CreditCard, ArrowDownCircle, Send, RotateCcw, Package } from "lucide-react";
@@ -136,6 +137,7 @@ export default function OrdersPage() {
 
   // ── Inline status change ──────────────────────────────────────────────
   const [openStatusMenu, setOpenStatusMenu] = useState<number | null>(null);
+  const [statusMenuPos, setStatusMenuPos] = useState<{ top: number; left: number } | null>(null);
 
   async function handleStatusChange(orderId: number, status: string) {
     try {
@@ -150,8 +152,13 @@ export default function OrdersPage() {
   useEffect(() => {
     if (openStatusMenu === null) return;
     function handler(e: MouseEvent) {
-      const el = document.getElementById(`status-menu-${openStatusMenu}`);
-      if (el && !el.contains(e.target as Node)) setOpenStatusMenu(null);
+      const trigger = document.getElementById(`status-menu-${openStatusMenu}`);
+      const portal = document.getElementById("status-menu-portal");
+      const target = e.target as Node;
+      if (trigger && trigger.contains(target)) return;
+      if (portal && portal.contains(target)) return;
+      setOpenStatusMenu(null);
+      setStatusMenuPos(null);
     }
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
@@ -215,23 +222,21 @@ export default function OrdersPage() {
         return <span className="text-muted-foreground text-sm">{order.managerName || "—"}</span>;
       case "status":
         return (
-          <div id={`status-menu-${order.id}`} className="relative inline-block">
+          <div id={`status-menu-${order.id}`} className="inline-block">
             <button
-              onClick={e => { e.stopPropagation(); setOpenStatusMenu(openStatusMenu === order.id ? null : order.id); }}
+              onClick={e => {
+                e.stopPropagation();
+                if (openStatusMenu === order.id) { setOpenStatusMenu(null); setStatusMenuPos(null); }
+                else {
+                  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                  setStatusMenuPos({ top: rect.bottom + 4, left: rect.left });
+                  setOpenStatusMenu(order.id);
+                }
+              }}
               className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium cursor-pointer hover:opacity-80 transition-opacity ${st.color}`}
             >
               {st.label} <ChevronDown size={10} className="opacity-60" />
             </button>
-            {openStatusMenu === order.id && (
-              <div className="absolute top-full left-0 mt-1 w-52 bg-background border border-border rounded-lg shadow-xl z-50">
-                {Object.entries(STATUS_LABELS).map(([k, v]) => (
-                  <button key={k} onClick={() => handleStatusChange(order.id, k)}
-                    className={`w-full text-left px-3 py-2 text-xs hover:bg-muted transition-colors flex items-center gap-2 first:rounded-t-lg last:rounded-b-lg ${k === order.status ? "font-bold bg-muted/60" : ""}`}>
-                    <span className={`w-2 h-2 rounded-full ${v.dot} shrink-0`} /> {v.label}
-                  </button>
-                ))}
-              </div>
-            )}
           </div>
         );
       case "total":
@@ -496,6 +501,24 @@ export default function OrdersPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Status dropdown portal — renders above all content including overflow containers */}
+      {openStatusMenu !== null && statusMenuPos && createPortal(
+        <div
+          id={`status-menu-portal`}
+          style={{ position: "fixed", top: statusMenuPos.top, left: statusMenuPos.left, zIndex: 9999 }}
+          className="w-52 bg-background border border-border rounded-lg shadow-2xl"
+          onMouseDown={e => e.stopPropagation()}
+        >
+          {Object.entries(STATUS_LABELS).map(([k, v]) => (
+            <button key={k} onClick={() => handleStatusChange(openStatusMenu, k)}
+              className={`w-full text-left px-3 py-2 text-xs hover:bg-muted transition-colors flex items-center gap-2 first:rounded-t-lg last:rounded-b-lg ${orders.find(o => o.id === openStatusMenu)?.status === k ? "font-bold bg-muted/60" : ""}`}>
+              <span className={`w-2 h-2 rounded-full ${v.dot} shrink-0`} /> {v.label}
+            </button>
+          ))}
+        </div>,
+        document.body
       )}
     </div>
   );
