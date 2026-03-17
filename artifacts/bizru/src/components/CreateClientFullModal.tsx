@@ -2,6 +2,7 @@ import { useState } from "react";
 import { X, Plus, Trash2, Car } from "lucide-react";
 import { useCreateClient } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
+import PhoneInput from "@/components/PhoneInput";
 
 interface Vehicle {
   make: string;
@@ -151,8 +152,8 @@ export default function CreateClientFullModal({ open, initialName = "", onClose,
             <div className="space-y-2">
               {form.phones.map((ph, i) => (
                 <div key={i} className="flex gap-2 items-center">
-                  <input className={`flex-1 ${smallInputCls}`} value={ph.phone}
-                    onChange={e => setPhone(i, "phone", e.target.value)} placeholder="+7 (xxx) xxx-xx-xx" />
+                  <PhoneInput className={`flex-1 ${smallInputCls}`} value={ph.phone}
+                    onChange={val => setPhone(i, "phone", val)} />
                   <input className={`w-28 ${smallInputCls}`} value={ph.label}
                     onChange={e => setPhone(i, "label", e.target.value)} placeholder="Метка" />
                   <button onClick={() => removePhone(i)} className="text-muted-foreground hover:text-destructive p-1 rounded">

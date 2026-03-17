@@ -4,6 +4,7 @@ import { useClients, useCreateClient, useUpdateClient, useDeleteClient } from "@
 import { Plus, Search, Phone, Car, Edit2, Trash2, User, Building2, AlertTriangle, Lock, ChevronRight, Mail } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
+import PhoneInput from "@/components/PhoneInput";
 
 const TYPE_LABEL: Record<string, string> = { retail: "Розница", wholesale: "Опт", online: "Интернет" };
 const TYPE_COLOR: Record<string, string> = { retail: "bg-gray-100 text-gray-600", wholesale: "bg-blue-100 text-blue-700", online: "bg-purple-100 text-purple-700" };
@@ -200,7 +201,7 @@ export default function ClientsPage() {
                 <label className="block text-sm font-medium mb-2">Телефоны</label>
                 {form.phones.map((ph, i) => (
                   <div key={i} className="flex gap-2 mb-2">
-                    <input className="flex-1 border border-border rounded-lg px-3 py-1.5 text-sm bg-background" value={ph.phone} onChange={e => setForm(p => ({ ...p, phones: p.phones.map((x, j) => j === i ? { ...x, phone: e.target.value } : x) }))} placeholder="+7 (xxx) xxx-xx-xx" />
+                    <PhoneInput className="flex-1 border border-border rounded-lg px-3 py-1.5 text-sm bg-background" value={ph.phone} onChange={val => setForm(p => ({ ...p, phones: p.phones.map((x, j) => j === i ? { ...x, phone: val } : x) }))} />
                     <input className="w-28 border border-border rounded-lg px-3 py-1.5 text-sm bg-background" value={ph.label} onChange={e => setForm(p => ({ ...p, phones: p.phones.map((x, j) => j === i ? { ...x, label: e.target.value } : x) }))} placeholder="Метка" />
                   </div>
                 ))}

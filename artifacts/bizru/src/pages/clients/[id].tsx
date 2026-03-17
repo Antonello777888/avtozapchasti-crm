@@ -6,6 +6,7 @@ import {
   User, Building2, AlertTriangle, Lock, Calendar, Hash, FileText, Loader2
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import PhoneInput from "@/components/PhoneInput";
 
 const TYPE_LABEL: Record<string, string> = { retail: "Розница", wholesale: "Опт", online: "Интернет" };
 const TYPE_COLOR: Record<string, string> = {
@@ -333,10 +334,9 @@ export default function ClientDetailPage() {
                 <label className="block text-sm font-medium mb-2">Телефоны</label>
                 {infoForm.phones.map((ph: any, i: number) => (
                   <div key={i} className="flex gap-2 mb-2">
-                    <input className="flex-1 border border-border rounded-lg px-3 py-1.5 text-sm bg-background"
+                    <PhoneInput className="flex-1 border border-border rounded-lg px-3 py-1.5 text-sm bg-background"
                       value={ph.phone}
-                      onChange={e => setInfoForm((p: any) => ({ ...p, phones: p.phones.map((x: any, j: number) => j === i ? { ...x, phone: e.target.value } : x) }))}
-                      placeholder="+7 (xxx) xxx-xx-xx" />
+                      onChange={val => setInfoForm((p: any) => ({ ...p, phones: p.phones.map((x: any, j: number) => j === i ? { ...x, phone: val } : x) }))} />
                     <input className="w-28 border border-border rounded-lg px-3 py-1.5 text-sm bg-background"
                       value={ph.label}
                       onChange={e => setInfoForm((p: any) => ({ ...p, phones: p.phones.map((x: any, j: number) => j === i ? { ...x, label: e.target.value } : x) }))}
