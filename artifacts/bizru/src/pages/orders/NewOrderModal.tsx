@@ -1,12 +1,11 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
 import { X, Plus, Trash2, UserPlus, AlertCircle } from "lucide-react";
-import { useCreateOrder, useClients, useProducts, useCreateClient } from "@/lib/api";
+import { useCreateOrder, useClients, useProducts } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
+import CreateClientFullModal from "@/components/CreateClientFullModal";
 
 interface Props { open: boolean; onClose: () => void; }
-
-type ClientType = "retail" | "wholesale" | "online";
 
 export default function NewOrderModal({ open, onClose }: Props) {
   const [, navigate] = useLocation();
@@ -16,9 +15,7 @@ export default function NewOrderModal({ open, onClose }: Props) {
   const [clientSearch, setClientSearch] = useState("");
   const [selectedClient, setSelectedClient] = useState<any>(null);
   const [showClientCreate, setShowClientCreate] = useState(false);
-  const [newClientName, setNewClientName] = useState("");
-  const [newClientPhone, setNewClientPhone] = useState("");
-  const [newClientType, setNewClientType] = useState<ClientType>("retail");
+  const [createClientInitialName, setCreateClientInitialName] = useState("");
 
   // Order state
   const [comment, setComment] = useState("");
@@ -26,10 +23,9 @@ export default function NewOrderModal({ open, onClose }: Props) {
   const [productSearch, setProductSearch] = useState("");
   const [noClientError, setNoClientError] = useState(false);
 
-  const { data: clientsData, refetch: refetchClients } = useClients({ search: clientSearch, limit: 10 });
+  const { data: clientsData } = useClients({ search: clientSearch, limit: 10 });
   const { data: productsData } = useProducts({ search: productSearch, limit: 10 });
   const createOrderMut = useCreateOrder();
-  const createClientMut = useCreateClient();
 
   const clients: any[] = clientsData?.data ?? [];
   const products: any[] = productsData?.data ?? [];
@@ -41,25 +37,15 @@ export default function NewOrderModal({ open, onClose }: Props) {
     setNoClientError(false);
   }
 
-  async function handleCreateClient() {
-    if (!newClientName.trim()) {
-      toast({ title: "Введите имя клиента", variant: "destructive" });
-      return;
-    }
-    try {
-      const client = await createClientMut.mutateAsync({
-        name: newClientName.trim(),
-        type: newClientType,
-        phones: newClientPhone.trim() ? [{ phone: newClientPhone.trim(), label: "Основной" }] : [],
-      });
-      selectClient(client);
-      setShowClientCreate(false);
-      setNewClientName("");
-      setNewClientPhone("");
-      toast({ title: "Клиент создан", description: newClientName });
-    } catch (e: any) {
-      toast({ title: "Ошибка создания клиента", description: e.message, variant: "destructive" });
-    }
+  function openCreateClient(initialName = "") {
+    setCreateClientInitialName(initialName);
+    setClientSearch("");
+    setShowClientCreate(true);
+  }
+
+  function handleClientCreated(client: any) {
+    selectClient(client);
+    setShowClientCreate(false);
   }
 
   // ── Products ──────────────────────────────────────────────
@@ -119,6 +105,7 @@ export default function NewOrderModal({ open, onClose }: Props) {
   if (!open) return null;
 
   return (
+    <>
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
       <div className="relative bg-background rounded-xl shadow-2xl w-full max-w-3xl max-h-[92vh] overflow-hidden flex flex-col">
@@ -137,9 +124,9 @@ export default function NewOrderModal({ open, onClose }: Props) {
               <label className="text-sm font-semibold">
                 Клиент <span className="text-destructive">*</span>
               </label>
-              {!selectedClient && !showClientCreate && (
+              {!selectedClient && (
                 <button
-                  onClick={() => { setShowClientCreate(true); setClientSearch(""); }}
+                  onClick={() => openCreateClient("")}
                   className="flex items-center gap-1 text-xs text-primary hover:underline font-medium"
                 >
                   <UserPlus size={13} /> Создать клиента
@@ -159,59 +146,6 @@ export default function NewOrderModal({ open, onClose }: Props) {
                 <button onClick={() => setSelectedClient(null)} className="text-muted-foreground hover:text-destructive transition-colors">
                   <X size={15} />
                 </button>
-              </div>
-            ) : showClientCreate ? (
-              /* ── Inline client creation ── */
-              <div className="border border-border rounded-lg p-4 space-y-3 bg-muted/20">
-                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Новый клиент</p>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="col-span-2">
-                    <label className="block text-xs font-medium mb-1">Наименование / ФИО <span className="text-destructive">*</span></label>
-                    <input
-                      className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-primary/30"
-                      placeholder="ООО Ромашка или Иванов Иван"
-                      value={newClientName}
-                      onChange={e => setNewClientName(e.target.value)}
-                      autoFocus
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium mb-1">Телефон</label>
-                    <input
-                      className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-primary/30"
-                      placeholder="+7 999 000 00 00"
-                      value={newClientPhone}
-                      onChange={e => setNewClientPhone(e.target.value)}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium mb-1">Тип</label>
-                    <select
-                      className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background"
-                      value={newClientType}
-                      onChange={e => setNewClientType(e.target.value as ClientType)}
-                    >
-                      <option value="retail">Розница</option>
-                      <option value="wholesale">Опт</option>
-                      <option value="online">Интернет</option>
-                    </select>
-                  </div>
-                </div>
-                <div className="flex gap-2">
-                  <button
-                    onClick={handleCreateClient}
-                    disabled={createClientMut.isPending}
-                    className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 disabled:opacity-50 font-medium"
-                  >
-                    <Plus size={12} /> {createClientMut.isPending ? "Создание..." : "Создать и выбрать"}
-                  </button>
-                  <button
-                    onClick={() => setShowClientCreate(false)}
-                    className="px-3 py-1.5 text-xs border border-border rounded-lg hover:bg-muted"
-                  >
-                    Отмена
-                  </button>
-                </div>
               </div>
             ) : (
               /* ── Client search ── */
@@ -233,16 +167,24 @@ export default function NewOrderModal({ open, onClose }: Props) {
                       <button key={c.id} onClick={() => selectClient(c)}
                         className="w-full text-left px-3 py-2.5 hover:bg-muted text-sm border-b border-border/50 last:border-0">
                         <div className="font-medium">{c.name}</div>
-                        <div className="text-xs text-muted-foreground">{c.phone || (c.type === "company" ? "Юр. лицо" : "Физ. лицо")}</div>
+                        <div className="text-xs text-muted-foreground">
+                          {c.phones?.[0]?.phone || (c.type === "retail" ? "Розница" : c.type === "wholesale" ? "Опт" : "Интернет")}
+                        </div>
                       </button>
                     ))}
+                    <button
+                      onClick={() => openCreateClient(clientSearch)}
+                      className="w-full flex items-center gap-1.5 px-3 py-2 text-xs text-primary hover:bg-primary/5 border-t border-border/50"
+                    >
+                      <UserPlus size={12} /> Создать нового клиента «{clientSearch}»
+                    </button>
                   </div>
                 )}
                 {clientSearch && clients.length === 0 && (
                   <div className="absolute z-20 w-full mt-1 bg-background border border-border rounded-lg shadow-xl p-3">
                     <p className="text-sm text-muted-foreground text-center mb-2">Клиент не найден</p>
                     <button
-                      onClick={() => { setNewClientName(clientSearch); setShowClientCreate(true); setClientSearch(""); }}
+                      onClick={() => openCreateClient(clientSearch)}
                       className="w-full flex items-center justify-center gap-1.5 py-1.5 text-xs text-primary border border-primary/30 rounded-lg hover:bg-primary/5"
                     >
                       <UserPlus size={12} /> Создать клиента «{clientSearch}»
@@ -373,5 +315,13 @@ export default function NewOrderModal({ open, onClose }: Props) {
         </div>
       </div>
     </div>
+
+    <CreateClientFullModal
+      open={showClientCreate}
+      initialName={createClientInitialName}
+      onClose={() => setShowClientCreate(false)}
+      onCreated={handleClientCreated}
+    />
+    </>
   );
 }
