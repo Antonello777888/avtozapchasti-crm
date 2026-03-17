@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
 import { clientsTable, clientPhonesTable, clientEmailsTable, clientVehiclesTable, trashItemsTable, customerOrdersTable } from "@workspace/db/schema";
-import { eq, ilike, sql, and, or, isNull } from "drizzle-orm";
+import { eq, ilike, sql, and, or, isNull, inArray } from "drizzle-orm";
 import { requireAuth } from "../middlewares/auth.js";
 
 const router = Router();
@@ -21,7 +21,18 @@ router.get("/clients", requireAuth, async (req, res) => {
     const [total] = await db.select({ count: sql<number>`count(*)` }).from(clientsTable).where(where);
     const clients = await db.select().from(clientsTable).where(where)
       .orderBy(clientsTable.name).limit(limitNum).offset(offset);
-    res.json({ data: clients, total: Number(total.count), page: pageNum, limit: limitNum });
+    const ids = clients.map(c => c.id);
+    if (ids.length === 0) return res.json({ data: [], total: Number(total.count), page: pageNum, limit: limitNum });
+    const allPhones = await db.select().from(clientPhonesTable).where(inArray(clientPhonesTable.clientId, ids));
+    const allVehicles = await db.select().from(clientVehiclesTable).where(inArray(clientVehiclesTable.clientId, ids));
+    const allEmails = await db.select().from(clientEmailsTable).where(inArray(clientEmailsTable.clientId, ids));
+    const enriched = clients.map(c => ({
+      ...c,
+      phones: allPhones.filter(p => p.clientId === c.id),
+      emails: allEmails.filter(e => e.clientId === c.id),
+      vehicles: allVehicles.filter(v => v.clientId === c.id),
+    }));
+    res.json({ data: enriched, total: Number(total.count), page: pageNum, limit: limitNum });
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 

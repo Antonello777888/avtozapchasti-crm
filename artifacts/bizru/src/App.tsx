@@ -22,6 +22,7 @@ import Writeoffs from "@/pages/warehouse/writeoffs";
 
 // Clients & Suppliers
 import Clients from "@/pages/clients/index";
+import ClientDetail from "@/pages/clients/[id]";
 import Suppliers from "@/pages/suppliers/index";
 
 // Finance
@@ -77,6 +78,7 @@ function ProtectedRoutes() {
 
         {/* CRM */}
         <Route path="/clients" component={Clients} />
+        <Route path="/clients/:id" component={ClientDetail} />
         <Route path="/suppliers" component={Suppliers} />
 
         {/* Finance */}

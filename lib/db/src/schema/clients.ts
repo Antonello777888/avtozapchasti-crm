@@ -37,6 +37,7 @@ export const clientVehiclesTable = pgTable("client_vehicles", {
   model: text("model"),
   year: integer("year"),
   vin: text("vin"),
+  bodyNumber: text("body_number"),
   notes: text("notes"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });

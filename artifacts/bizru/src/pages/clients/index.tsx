@@ -1,6 +1,7 @@
 import { useState } from "react";
+import { useLocation } from "wouter";
 import { useClients, useCreateClient, useUpdateClient, useDeleteClient } from "@/lib/api";
-import { Plus, Search, Phone, Mail, Car, Edit2, Trash2, User, Building2, AlertTriangle, Lock } from "lucide-react";
+import { Plus, Search, Phone, Car, Edit2, Trash2, User, Building2, AlertTriangle, Lock, ChevronRight, Mail } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
 
@@ -8,6 +9,7 @@ const TYPE_LABEL: Record<string, string> = { retail: "Розница", wholesale
 const TYPE_COLOR: Record<string, string> = { retail: "bg-gray-100 text-gray-600", wholesale: "bg-blue-100 text-blue-700", online: "bg-purple-100 text-purple-700" };
 
 export default function ClientsPage() {
+  const [, navigate] = useLocation();
   const [search, setSearch] = useState("");
   const [type, setType] = useState("");
   const [page] = useState(1);
@@ -95,39 +97,69 @@ export default function ClientsPage() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {clients.map((c: any) => (
-            <div key={c.id} className="border border-border rounded-xl p-5 bg-card shadow-sm hover:shadow-md transition-shadow">
-              <div className="flex items-start justify-between mb-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary">
-                    {c.type === "wholesale" ? <Building2 size={18} /> : <User size={18} />}
-                  </div>
-                  <div>
-                    <div className="font-semibold text-sm">{c.name}</div>
-                    <div className="flex items-center gap-1.5 mt-0.5">
-                      <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${TYPE_COLOR[c.type] || "bg-gray-100 text-gray-600"}`}>
-                        {TYPE_LABEL[c.type] || c.type}
-                      </span>
-                      {c.noOrder && <span className="text-xs px-1.5 py-0.5 rounded-full bg-red-100 text-red-700 font-medium flex items-center gap-0.5"><AlertTriangle size={10} /> Нет заказов</span>}
-                      {c.prepaymentOnly && <span className="text-xs px-1.5 py-0.5 rounded-full bg-orange-100 text-orange-700 font-medium flex items-center gap-0.5"><Lock size={10} /> Предоплата</span>}
+            <div key={c.id} className="border border-border rounded-xl bg-card shadow-sm hover:shadow-md transition-all hover:border-primary/30 group cursor-pointer"
+              onClick={() => navigate(`/clients/${c.id}`)}>
+              <div className="p-5">
+                <div className="flex items-start justify-between mb-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary">
+                      {c.type === "wholesale" ? <Building2 size={18} /> : <User size={18} />}
+                    </div>
+                    <div>
+                      <div className="font-semibold text-sm group-hover:text-primary transition-colors">{c.name}</div>
+                      <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                        <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${TYPE_COLOR[c.type] || "bg-gray-100 text-gray-600"}`}>
+                          {TYPE_LABEL[c.type] || c.type}
+                        </span>
+                        {c.noOrder && <span className="text-xs px-1.5 py-0.5 rounded-full bg-red-100 text-red-700 font-medium flex items-center gap-0.5"><AlertTriangle size={10} /> Нет заказов</span>}
+                        {c.prepaymentOnly && <span className="text-xs px-1.5 py-0.5 rounded-full bg-orange-100 text-orange-700 font-medium flex items-center gap-0.5"><Lock size={10} /> Предоплата</span>}
+                      </div>
                     </div>
                   </div>
+                  <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity" onClick={e => e.stopPropagation()}>
+                    <button onClick={() => openEdit(c)} className="p-1.5 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-lg transition-colors">
+                      <Edit2 size={14} />
+                    </button>
+                    <button onClick={() => setDeleteTarget({ id: c.id, name: c.name })} className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg transition-colors">
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
                 </div>
-                <div className="flex gap-1.5">
-                  <button onClick={() => openEdit(c)} className="p-1.5 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-lg transition-colors">
-                    <Edit2 size={14} />
-                  </button>
-                  <button onClick={() => setDeleteTarget({ id: c.id, name: c.name })} className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg transition-colors">
-                    <Trash2 size={14} />
-                  </button>
+
+                {c.phones?.length > 0 && (
+                  <div className="text-sm text-muted-foreground flex items-center gap-1.5 mt-1">
+                    <Phone size={12} className="shrink-0" />
+                    <span>{c.phones[0].phone}</span>
+                    {c.phones.length > 1 && <span className="text-xs">+{c.phones.length - 1}</span>}
+                  </div>
+                )}
+                {c.emails?.length > 0 && (
+                  <div className="text-sm text-muted-foreground flex items-center gap-1.5 mt-1">
+                    <Mail size={12} className="shrink-0" />
+                    <span className="truncate">{c.emails[0].email}</span>
+                  </div>
+                )}
+                {c.comment && <p className="text-xs text-muted-foreground mt-2 line-clamp-2">{c.comment}</p>}
+              </div>
+
+              <div className="border-t border-border px-5 py-3 flex items-center justify-between bg-muted/20 rounded-b-xl">
+                <div className="flex items-center gap-3">
+                  {c.vehicles?.length > 0 ? (
+                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <Car size={12} />
+                      <span>{c.vehicles.length} авто</span>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground/50">
+                      <Car size={12} />
+                      <span>Нет авто</span>
+                    </div>
+                  )}
+                </div>
+                <div className="flex items-center gap-1 text-xs text-primary opacity-0 group-hover:opacity-100 transition-opacity font-medium">
+                  Открыть <ChevronRight size={12} />
                 </div>
               </div>
-              {c.phones?.length > 0 && (
-                <div className="text-sm text-muted-foreground flex items-center gap-1.5 mt-1">
-                  <Phone size={12} className="shrink-0" />
-                  <span>{c.phones[0].phone}</span>
-                </div>
-              )}
-              {c.comment && <p className="text-xs text-muted-foreground mt-2 line-clamp-2">{c.comment}</p>}
             </div>
           ))}
         </div>
