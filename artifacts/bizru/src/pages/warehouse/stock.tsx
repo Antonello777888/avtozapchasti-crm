@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "wouter";
 import { useStock, useWarehouses } from "@/lib/api";
 import { Box, Search } from "lucide-react";
 
@@ -68,10 +69,14 @@ export default function StockPage() {
               const retailVal = qty * Number(p?.retailPrice || 0);
               const isLow = qty <= 2;
               return (
-                <tr key={idx} className={`border-b border-border last:border-0 hover:bg-muted/20 ${isLow ? "bg-red-50/30 dark:bg-red-950/10" : ""}`}>
+                <tr key={idx} className={`border-b border-border last:border-0 hover:bg-muted/30 cursor-pointer group ${isLow ? "bg-red-50/30 dark:bg-red-950/10" : ""}`}>
                   <td className="px-4 py-3 font-mono text-xs">{p?.article || "—"}</td>
                   <td className="px-4 py-3">{p?.brand || "—"}</td>
-                  <td className="px-4 py-3 font-medium">{p?.name}</td>
+                  <td className="px-4 py-3 font-medium">
+                    {p?.id ? (
+                      <Link href={`/warehouse/products/${p.id}`} className="hover:text-primary hover:underline">{p.name}</Link>
+                    ) : p?.name}
+                  </td>
                   <td className="px-4 py-3 text-muted-foreground">{s.warehouseName || "—"}</td>
                   <td className={`px-4 py-3 text-right font-mono font-bold ${isLow ? "text-destructive" : ""}`}>
                     {qty} {p?.unitName || "шт"}

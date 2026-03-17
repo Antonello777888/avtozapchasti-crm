@@ -277,6 +277,57 @@ router.get("/products/:id", requireAuth, async (req, res) => {
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 
+router.get("/products/:id", requireAuth, async (req, res) => {
+  const id = parseInt(req.params.id);
+  try {
+    const [product] = await db.select({
+      product: productsTable,
+      unitName: unitsTable.name,
+    }).from(productsTable)
+      .leftJoin(unitsTable, eq(productsTable.unitId, unitsTable.id))
+      .where(and(eq(productsTable.id, id), isNull(productsTable.deletedAt)));
+    if (!product) return res.status(404).json({ error: "Товар не найден" });
+
+    const stockLevels = await db.select({
+      level: stockLevelsTable,
+      warehouseName: warehousesTable.name,
+    }).from(stockLevelsTable)
+      .leftJoin(warehousesTable, eq(stockLevelsTable.warehouseId, warehousesTable.id))
+      .where(eq(stockLevelsTable.productId, id));
+
+    const movements = await db.select({
+      movement: stockMovementsTable,
+      warehouseName: warehousesTable.name,
+    }).from(stockMovementsTable)
+      .leftJoin(warehousesTable, eq(stockMovementsTable.warehouseId, warehousesTable.id))
+      .where(eq(stockMovementsTable.productId, id))
+      .orderBy(desc(stockMovementsTable.createdAt)).limit(20);
+
+    const orderRows = await db.select({
+      orderId: customerOrdersTable.id, orderNumber: customerOrdersTable.number, orderStatus: customerOrdersTable.status,
+      quantity: customerOrderItemsTable.quantity, price: customerOrderItemsTable.price,
+    }).from(customerOrderItemsTable)
+      .innerJoin(customerOrdersTable, eq(customerOrderItemsTable.orderId, customerOrdersTable.id))
+      .where(and(eq(customerOrderItemsTable.productId, id), isNull(customerOrdersTable.deletedAt)));
+
+    const receiptRows = await db.select({
+      receiptId: receiptsTable.id, receiptNumber: receiptsTable.number, receiptStatus: receiptsTable.status,
+      quantity: receiptItemsTable.quantity, costPrice: receiptItemsTable.costPrice,
+    }).from(receiptItemsTable)
+      .innerJoin(receiptsTable, eq(receiptItemsTable.receiptId, receiptsTable.id))
+      .where(and(eq(receiptItemsTable.productId, id), isNull(receiptsTable.deletedAt)));
+
+    res.json({
+      ...product.product,
+      unitName: product.unitName,
+      stockLevels: stockLevels.map(s => ({ ...s.level, warehouseName: s.warehouseName })),
+      movements: movements.map(m => ({ ...m.movement, warehouseName: m.warehouseName })),
+      orders: orderRows,
+      receipts: receiptRows,
+    });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
 router.put("/products/:id", requireAuth, async (req, res) => {
   const id = parseInt(req.params.id);
   const { article, brand, name, unitId, description, retailPrice, costPrice, imageUrl } = req.body;

@@ -15,6 +15,7 @@ import OrderDetail from "@/pages/orders/[id]";
 
 // Warehouse
 import Products from "@/pages/warehouse/products";
+import ProductDetail from "@/pages/warehouse/product-detail";
 import Stock from "@/pages/warehouse/stock";
 import Receipts from "@/pages/warehouse/receipts";
 import Movements from "@/pages/warehouse/movements";
@@ -72,6 +73,7 @@ function ProtectedRoutes() {
 
         {/* Warehouse */}
         <Route path="/warehouse/products" component={Products} />
+        <Route path="/warehouse/products/:id" component={ProductDetail} />
         <Route path="/warehouse/stock" component={Stock} />
         <Route path="/warehouse/receipts" component={Receipts} />
         <Route path="/warehouse/movements" component={Movements} />

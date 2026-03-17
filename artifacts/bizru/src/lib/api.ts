@@ -171,12 +171,12 @@ export function useDeleteSupplier() {
 export function useProducts(params?: Record<string, any>) {
   return useQuery({ queryKey: ["products", params], queryFn: () => get<any>("/products", params) });
 }
-export function useProduct(id: number) {
-  return useQuery({ queryKey: ["products", id], queryFn: () => get<any>(`/products/${id}`), enabled: !!id });
+export function useProduct(id: number | string | null) {
+  return useQuery({ queryKey: ["product", id], queryFn: () => get<any>(`/products/${id}`), enabled: !!id });
 }
 export function useCreateProduct() {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: (data: any) => post<any>("/products", data), onSuccess: () => { qc.invalidateQueries({ queryKey: ["products"] }); qc.invalidateQueries({ queryKey: ["dashboard"] }); } });
+  return useMutation({ mutationFn: (data: any) => post<any>("/products", data), onSuccess: () => { qc.invalidateQueries({ queryKey: ["products"] }); qc.invalidateQueries({ queryKey: ["stock"] }); qc.invalidateQueries({ queryKey: ["dashboard"] }); } });
 }
 export function useUpdateProduct() {
   const qc = useQueryClient();

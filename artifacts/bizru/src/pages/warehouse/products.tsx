@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { Link } from "wouter";
 import { useProducts, useCreateProduct, useUpdateProduct, useDeleteProduct, useUnits, useWarehouses, useMe, useBulkDeleteProducts, downloadProductTemplate, exportProducts, importProducts } from "@/lib/api";
 import { Plus, Search, Edit2, Trash2, Package, CheckSquare, Square, X, Download, Upload, FileDown, Warehouse } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
@@ -210,7 +211,7 @@ export default function ProductsPage() {
                   <td className="px-4 py-3 font-mono text-xs">{p.article || "—"}</td>
                   <td className="px-4 py-3 font-medium">{p.brand || "—"}</td>
                   <td className="px-4 py-3">
-                    <span>{p.name}</span>
+                    <Link href={`/warehouse/products/${p.id}`} className="font-medium hover:text-primary hover:underline cursor-pointer">{p.name}</Link>
                     {p.importedAt && <span className="ml-2 text-xs px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 font-medium">Импорт</span>}
                   </td>
                   <td className="px-4 py-3 text-muted-foreground">{p.unitName || "шт"}</td>
