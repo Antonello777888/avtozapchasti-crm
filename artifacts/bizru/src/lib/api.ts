@@ -1,0 +1,229 @@
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+
+const BASE = import.meta.env.BASE_URL.replace(/\/$/, "") + "/api";
+
+function apiUrl(path: string) {
+  return `${BASE}${path}`;
+}
+
+function getHeaders(): HeadersInit {
+  const token = localStorage.getItem("auth_token");
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  return headers;
+}
+
+async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
+  const res = await fetch(url, { ...options, headers: { ...getHeaders(), ...(options.headers ?? {}) } });
+  if (!res.ok) {
+    const text = await res.text().catch(() => res.statusText);
+    throw new Error(text || `HTTP ${res.status}`);
+  }
+  if (res.status === 204) return undefined as T;
+  return res.json();
+}
+
+async function get<T>(path: string, params?: Record<string, any>): Promise<T> {
+  const qs = params ? "?" + new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => [k, String(v)])) : "";
+  return apiFetch<T>(apiUrl(path) + qs);
+}
+
+async function post<T>(path: string, body?: any): Promise<T> {
+  return apiFetch<T>(apiUrl(path), { method: "POST", body: body ? JSON.stringify(body) : undefined });
+}
+
+async function put<T>(path: string, body?: any): Promise<T> {
+  return apiFetch<T>(apiUrl(path), { method: "PUT", body: body ? JSON.stringify(body) : undefined });
+}
+
+async function del<T>(path: string): Promise<T> {
+  return apiFetch<T>(apiUrl(path), { method: "DELETE" });
+}
+
+// ── Orders ──────────────────────────────────────────────
+export function useOrders(params?: Record<string, any>) {
+  return useQuery({ queryKey: ["orders", params], queryFn: () => get<any>("/orders", params) });
+}
+export function useOrder(id: number) {
+  return useQuery({ queryKey: ["orders", id], queryFn: () => get<any>(`/orders/${id}`), enabled: !!id });
+}
+export function useCreateOrder() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (data: any) => post<any>("/orders", data), onSuccess: () => qc.invalidateQueries({ queryKey: ["orders"] }) });
+}
+export function useUpdateOrder() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: ({ id, data }: { id: number; data: any }) => put<any>(`/orders/${id}`, data), onSuccess: () => qc.invalidateQueries({ queryKey: ["orders"] }) });
+}
+export function useAddOrderItem() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: ({ orderId, data }: { orderId: number; data: any }) => post<any>(`/orders/${orderId}/items`, data), onSuccess: (_, { orderId }) => qc.invalidateQueries({ queryKey: ["orders", orderId] }) });
+}
+export function useUpdateOrderItem() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: ({ orderId, itemId, data }: { orderId: number; itemId: number; data: any }) => put<any>(`/orders/${orderId}/items/${itemId}`, data), onSuccess: (_, { orderId }) => qc.invalidateQueries({ queryKey: ["orders", orderId] }) });
+}
+export function useDeleteOrderItem() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: ({ orderId, itemId }: { orderId: number; itemId: number }) => del<any>(`/orders/${orderId}/items/${itemId}`), onSuccess: (_, { orderId }) => qc.invalidateQueries({ queryKey: ["orders", orderId] }) });
+}
+export function useRealizeOrder() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: ({ orderId, data }: { orderId: number; data: any }) => post<any>(`/orders/${orderId}/realize`, data), onSuccess: () => qc.invalidateQueries({ queryKey: ["orders"] }) });
+}
+export function useAddOrderPayment() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: ({ orderId, data }: { orderId: number; data: any }) => post<any>(`/orders/${orderId}/payments`, data), onSuccess: (_, { orderId }) => qc.invalidateQueries({ queryKey: ["orders", orderId] }) });
+}
+
+// ── Clients ──────────────────────────────────────────────
+export function useClients(params?: Record<string, any>) {
+  return useQuery({ queryKey: ["clients", params], queryFn: () => get<any>("/clients", params) });
+}
+export function useClient(id: number) {
+  return useQuery({ queryKey: ["clients", id], queryFn: () => get<any>(`/clients/${id}`), enabled: !!id });
+}
+export function useCreateClient() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (data: any) => post<any>("/clients", data), onSuccess: () => qc.invalidateQueries({ queryKey: ["clients"] }) });
+}
+export function useUpdateClient() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: ({ id, data }: { id: number; data: any }) => put<any>(`/clients/${id}`, data), onSuccess: () => qc.invalidateQueries({ queryKey: ["clients"] }) });
+}
+export function useDeleteClient() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (id: number) => del<any>(`/clients/${id}`), onSuccess: () => qc.invalidateQueries({ queryKey: ["clients"] }) });
+}
+
+// ── Suppliers ──────────────────────────────────────────────
+export function useSuppliers(params?: Record<string, any>) {
+  return useQuery({ queryKey: ["suppliers", params], queryFn: () => get<any>("/suppliers", params) });
+}
+export function useCreateSupplier() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (data: any) => post<any>("/suppliers", data), onSuccess: () => qc.invalidateQueries({ queryKey: ["suppliers"] }) });
+}
+export function useUpdateSupplier() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: ({ id, data }: { id: number; data: any }) => put<any>(`/suppliers/${id}`, data), onSuccess: () => qc.invalidateQueries({ queryKey: ["suppliers"] }) });
+}
+export function useDeleteSupplier() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (id: number) => del<any>(`/suppliers/${id}`), onSuccess: () => qc.invalidateQueries({ queryKey: ["suppliers"] }) });
+}
+
+// ── Products ──────────────────────────────────────────────
+export function useProducts(params?: Record<string, any>) {
+  return useQuery({ queryKey: ["products", params], queryFn: () => get<any>("/products", params) });
+}
+export function useProduct(id: number) {
+  return useQuery({ queryKey: ["products", id], queryFn: () => get<any>(`/products/${id}`), enabled: !!id });
+}
+export function useCreateProduct() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (data: any) => post<any>("/products", data), onSuccess: () => qc.invalidateQueries({ queryKey: ["products"] }) });
+}
+export function useUpdateProduct() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: ({ id, data }: { id: number; data: any }) => put<any>(`/products/${id}`, data), onSuccess: () => qc.invalidateQueries({ queryKey: ["products"] }) });
+}
+export function useDeleteProduct() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (id: number) => del<any>(`/products/${id}`), onSuccess: () => qc.invalidateQueries({ queryKey: ["products"] }) });
+}
+
+// ── Warehouse ──────────────────────────────────────────────
+export function useWarehouses() {
+  return useQuery({ queryKey: ["warehouses"], queryFn: () => get<any[]>("/warehouses") });
+}
+export function useUnits() {
+  return useQuery({ queryKey: ["units"], queryFn: () => get<any[]>("/units") });
+}
+export function useStock(params?: Record<string, any>) {
+  return useQuery({ queryKey: ["stock", params], queryFn: () => get<any[]>("/stock", params) });
+}
+export function useReceipts(params?: Record<string, any>) {
+  return useQuery({ queryKey: ["receipts", params], queryFn: () => get<any>("/receipts", params) });
+}
+export function useReceipt(id: number) {
+  return useQuery({ queryKey: ["receipts", id], queryFn: () => get<any>(`/receipts/${id}`), enabled: !!id });
+}
+export function useCreateReceipt() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (data: any) => post<any>("/receipts", data), onSuccess: () => qc.invalidateQueries({ queryKey: ["receipts"] }) });
+}
+export function usePostReceipt() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (id: number) => post<any>(`/receipts/${id}/post`), onSuccess: () => { qc.invalidateQueries({ queryKey: ["receipts"] }); qc.invalidateQueries({ queryKey: ["stock"] }); } });
+}
+export function useMovements(params?: Record<string, any>) {
+  return useQuery({ queryKey: ["movements", params], queryFn: () => get<any>("/movements", params) });
+}
+
+// ── Finance ──────────────────────────────────────────────
+export function useFinanceAccounts() {
+  return useQuery({ queryKey: ["finance-accounts"], queryFn: () => get<any[]>("/finance/accounts") });
+}
+export function useCreateFinanceAccount() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (data: any) => post<any>("/finance/accounts", data), onSuccess: () => qc.invalidateQueries({ queryKey: ["finance-accounts"] }) });
+}
+export function useFinancePayments(params?: Record<string, any>) {
+  return useQuery({ queryKey: ["finance-payments", params], queryFn: () => get<any>("/finance/payments", params) });
+}
+export function useFinanceSummary(params?: Record<string, any>) {
+  return useQuery({ queryKey: ["finance-summary", params], queryFn: () => get<any>("/finance/summary", params) });
+}
+export function useTransfer() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (data: any) => post<any>("/finance/transfer", data), onSuccess: () => qc.invalidateQueries({ queryKey: ["finance-accounts"] }) });
+}
+
+// ── Supplier orders ──────────────────────────────────────────────
+export function useSupplierOrders(params?: Record<string, any>) {
+  return useQuery({ queryKey: ["supplier-orders", params], queryFn: () => get<any>("/supplier-orders", params) });
+}
+export function useSupplierOrder(id: number) {
+  return useQuery({ queryKey: ["supplier-orders", id], queryFn: () => get<any>(`/supplier-orders/${id}`), enabled: !!id });
+}
+export function useCreateSupplierOrder() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (data: any) => post<any>("/supplier-orders", data), onSuccess: () => qc.invalidateQueries({ queryKey: ["supplier-orders"] }) });
+}
+export function useUpdateSupplierOrder() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: ({ id, data }: { id: number; data: any }) => put<any>(`/supplier-orders/${id}`, data), onSuccess: () => qc.invalidateQueries({ queryKey: ["supplier-orders"] }) });
+}
+
+// ── Reports ──────────────────────────────────────────────
+export function useDashboard(params?: Record<string, any>) {
+  return useQuery({ queryKey: ["dashboard", params], queryFn: () => get<any>("/reports/dashboard", params) });
+}
+export function usePnL(params?: Record<string, any>) {
+  return useQuery({ queryKey: ["pnl", params], queryFn: () => get<any>("/reports/pnl", params) });
+}
+export function useSalaryReport(params?: Record<string, any>) {
+  return useQuery({ queryKey: ["salary-report", params], queryFn: () => get<any[]>("/reports/salary", params) });
+}
+export function useStockReport() {
+  return useQuery({ queryKey: ["stock-report"], queryFn: () => get<any>("/reports/stock") });
+}
+export function useTopProducts(params?: Record<string, any>) {
+  return useQuery({ queryKey: ["top-products", params], queryFn: () => get<any[]>("/reports/top-products", params) });
+}
+
+// ── Organizations ──────────────────────────────────────────────
+export function useOrganizations() {
+  return useQuery({ queryKey: ["organizations"], queryFn: () => get<any[]>("/organizations") });
+}
+
+// ── Auth ──────────────────────────────────────────────
+export function useMe() {
+  return useQuery({
+    queryKey: ["me"],
+    queryFn: () => get<any>("/auth/me"),
+    retry: false,
+    staleTime: 60_000,
+  });
+}

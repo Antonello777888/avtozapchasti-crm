@@ -1,15 +1,13 @@
 import { ReactNode, useEffect } from "react";
 import { Sidebar } from "./Sidebar";
 import { Header } from "./Header";
-import { useGetMe } from "@workspace/api-client-react";
+import { useMe } from "@/lib/api";
 import { Loader2 } from "lucide-react";
 import { useLocation } from "wouter";
 
 export function AppLayout({ children }: { children: ReactNode }) {
   const [, navigate] = useLocation();
-  const { data: user, isLoading, isError } = useGetMe({
-    query: { retry: false }
-  });
+  const { data: user, isLoading, isError } = useMe();
 
   useEffect(() => {
     if (!isLoading && (isError || !user)) {

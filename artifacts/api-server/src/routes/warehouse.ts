@@ -1,181 +1,261 @@
-import { Router, type IRouter } from "express";
+import { Router } from "express";
 import { db } from "@workspace/db";
-import { productsTable, suppliersTable, stockMovementsTable } from "@workspace/db/schema";
-import { eq, ilike, sql, and } from "drizzle-orm";
+import {
+  productsTable, stockLevelsTable, stockMovementsTable, warehousesTable, unitsTable,
+  receiptsTable, receiptItemsTable,
+} from "@workspace/db/schema";
+import { eq, ilike, sql, and, isNull, or, desc } from "drizzle-orm";
 import { requireAuth } from "../middlewares/auth.js";
 
-const router: IRouter = Router();
+const router = Router();
 
-router.get("/warehouse/products", requireAuth, async (req, res) => {
-  const { search, page = "1", limit = "20" } = req.query as Record<string, string>;
-  const pageNum = parseInt(page);
-  const limitNum = parseInt(limit);
-  const offset = (pageNum - 1) * limitNum;
+function nextNumber(prefix: string) {
+  const now = new Date();
+  const y = now.getFullYear(), m = String(now.getMonth() + 1).padStart(2, "0"), d = String(now.getDate()).padStart(2, "0");
+  return `${prefix}-${y}${m}${d}-${String(Math.floor(Math.random() * 9000) + 1000)}`;
+}
 
+// ── Warehouses ──────────────────────────────────────────────
+router.get("/warehouses", requireAuth, async (_req, res) => {
   try {
-    const conditions = search ? [ilike(productsTable.name, `%${search}%`)] : [];
-
-    const [totalResult] = await db.select({ count: sql<number>`count(*)` })
-      .from(productsTable)
-      .where(conditions.length ? and(...conditions) : undefined);
-
-    const rows = await db
-      .select({
-        product: productsTable,
-        supplierName: suppliersTable.name,
-      })
-      .from(productsTable)
-      .leftJoin(suppliersTable, eq(productsTable.supplierId, suppliersTable.id))
-      .where(conditions.length ? and(...conditions) : undefined)
-      .limit(limitNum)
-      .offset(offset);
-
-    const products = rows.map(r => ({ ...r.product, supplierName: r.supplierName }));
-    res.json({ data: products, total: Number(totalResult.count), page: pageNum, limit: limitNum });
-  } catch {
-    res.status(500).json({ error: "Server error" });
-  }
+    res.json(await db.select().from(warehousesTable).where(eq(warehousesTable.isActive, true)));
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 
-router.post("/warehouse/products", requireAuth, async (req, res) => {
-  const { name, sku, barcode, category, price, costPrice, stock, minStock, unit, description, supplierId } = req.body;
+// ── Units ──────────────────────────────────────────────
+router.get("/units", requireAuth, async (_req, res) => {
+  try { res.json(await db.select().from(unitsTable)); }
+  catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+// ── Products ──────────────────────────────────────────────
+router.get("/products", requireAuth, async (req, res) => {
+  const { search, page = "1", limit = "20" } = req.query as Record<string, string>;
+  const pageNum = parseInt(page), limitNum = parseInt(limit);
+  const offset = (pageNum - 1) * limitNum;
+  try {
+    const conds: any[] = [isNull(productsTable.deletedAt)];
+    if (search) conds.push(or(
+      ilike(productsTable.name, `%${search}%`),
+      ilike(productsTable.article, `%${search}%`),
+      ilike(productsTable.brand, `%${search}%`),
+    ));
+    const where = and(...conds);
+    const [total] = await db.select({ count: sql<number>`count(*)` }).from(productsTable).where(where);
+    const products = await db.select({
+      product: productsTable,
+      unitName: unitsTable.shortName,
+    }).from(productsTable)
+      .leftJoin(unitsTable, eq(productsTable.unitId, unitsTable.id))
+      .where(where)
+      .orderBy(productsTable.name)
+      .limit(limitNum).offset(offset);
+    res.json({
+      data: products.map(r => ({ ...r.product, unitName: r.unitName })),
+      total: Number(total.count), page: pageNum, limit: limitNum,
+    });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+router.post("/products", requireAuth, async (req, res) => {
+  const user = (req as any).currentUser;
+  const { article, brand, name, unitId, description, retailPrice, costPrice, imageUrl } = req.body;
   try {
     const [product] = await db.insert(productsTable).values({
-      name, sku, barcode, category, price: String(price), costPrice: costPrice ? String(costPrice) : null,
-      stock: String(stock || 0), minStock: minStock ? String(minStock) : "0",
-      unit, description, supplierId,
+      article, brand, name, unitId, description,
+      retailPrice: retailPrice ? String(retailPrice) : null,
+      costPrice: costPrice ? String(costPrice) : null,
+      imageUrl, createdBy: user.id,
     }).returning();
     res.status(201).json(product);
-  } catch {
-    res.status(500).json({ error: "Server error" });
-  }
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 
-router.get("/warehouse/products/:id", requireAuth, async (req, res) => {
+router.get("/products/:id", requireAuth, async (req, res) => {
   const id = parseInt(req.params.id);
   try {
-    const [row] = await db
-      .select({ product: productsTable, supplierName: suppliersTable.name })
-      .from(productsTable)
-      .leftJoin(suppliersTable, eq(productsTable.supplierId, suppliersTable.id))
+    const [product] = await db.select({ product: productsTable, unitName: unitsTable.shortName })
+      .from(productsTable).leftJoin(unitsTable, eq(productsTable.unitId, unitsTable.id))
       .where(eq(productsTable.id, id));
-    if (!row) return res.status(404).json({ error: "Not found" });
-    res.json({ ...row.product, supplierName: row.supplierName });
-  } catch {
-    res.status(500).json({ error: "Server error" });
-  }
+    if (!product) return res.status(404).json({ error: "Not found" });
+    const stockLevels = await db.select({
+      stock: stockLevelsTable, warehouseName: warehousesTable.name,
+    }).from(stockLevelsTable)
+      .leftJoin(warehousesTable, eq(stockLevelsTable.warehouseId, warehousesTable.id))
+      .where(eq(stockLevelsTable.productId, id));
+    const movements = await db.select().from(stockMovementsTable)
+      .where(eq(stockMovementsTable.productId, id))
+      .orderBy(desc(stockMovementsTable.createdAt)).limit(30);
+    res.json({
+      ...product.product, unitName: product.unitName,
+      stockLevels: stockLevels.map(r => ({ ...r.stock, warehouseName: r.warehouseName })),
+      movements,
+    });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 
-router.put("/warehouse/products/:id", requireAuth, async (req, res) => {
+router.put("/products/:id", requireAuth, async (req, res) => {
   const id = parseInt(req.params.id);
-  const { name, sku, barcode, category, price, costPrice, stock, minStock, unit, description, supplierId } = req.body;
+  const { article, brand, name, unitId, description, retailPrice, costPrice, imageUrl } = req.body;
   try {
-    const [updated] = await db.update(productsTable).set({
-      name, sku, barcode, category, price: price !== undefined ? String(price) : undefined,
-      costPrice: costPrice !== undefined ? String(costPrice) : undefined,
-      stock: stock !== undefined ? String(stock) : undefined,
-      minStock: minStock !== undefined ? String(minStock) : undefined,
-      unit, description, supplierId, updatedAt: new Date(),
-    }).where(eq(productsTable.id, id)).returning();
-    if (!updated) return res.status(404).json({ error: "Not found" });
-    res.json(updated);
-  } catch {
-    res.status(500).json({ error: "Server error" });
-  }
+    const [product] = await db.update(productsTable)
+      .set({ article, brand, name, unitId, description, retailPrice: retailPrice ? String(retailPrice) : null, costPrice: costPrice ? String(costPrice) : null, imageUrl, updatedAt: new Date() })
+      .where(eq(productsTable.id, id)).returning();
+    res.json(product);
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 
-router.delete("/warehouse/products/:id", requireAuth, async (req, res) => {
-  const id = parseInt(req.params.id);
+router.delete("/products/:id", requireAuth, async (req, res) => {
   try {
-    await db.delete(productsTable).where(eq(productsTable.id, id));
-    res.json({ success: true, message: "Deleted" });
-  } catch {
-    res.status(500).json({ error: "Server error" });
-  }
+    await db.update(productsTable).set({ deletedAt: new Date() }).where(eq(productsTable.id, parseInt(req.params.id)));
+    res.json({ success: true });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 
-router.get("/warehouse/stock-movements", requireAuth, async (req, res) => {
-  const { productId, type } = req.query as Record<string, string>;
+// ── Stock ──────────────────────────────────────────────
+router.get("/stock", requireAuth, async (req, res) => {
+  const { warehouseId } = req.query as Record<string, string>;
   try {
-    const conditions = [];
-    if (productId) conditions.push(eq(stockMovementsTable.productId, parseInt(productId)));
-    if (type) conditions.push(eq(stockMovementsTable.type, type as any));
-
-    const rows = await db
-      .select({
-        movement: stockMovementsTable,
-        productName: productsTable.name,
-      })
-      .from(stockMovementsTable)
-      .leftJoin(productsTable, eq(stockMovementsTable.productId, productsTable.id))
-      .where(conditions.length ? and(...conditions) : undefined)
-      .orderBy(sql`${stockMovementsTable.createdAt} DESC`);
-
-    const movements = rows.map(r => ({ ...r.movement, productName: r.productName }));
-    res.json(movements);
-  } catch {
-    res.status(500).json({ error: "Server error" });
-  }
+    const conds: any[] = [isNull(productsTable.deletedAt)];
+    if (warehouseId) conds.push(eq(stockLevelsTable.warehouseId, parseInt(warehouseId)));
+    const rows = await db.select({
+      stockLevel: stockLevelsTable,
+      product: productsTable,
+      unitName: unitsTable.shortName,
+      warehouseName: warehousesTable.name,
+    }).from(stockLevelsTable)
+      .leftJoin(productsTable, eq(stockLevelsTable.productId, productsTable.id))
+      .leftJoin(unitsTable, eq(productsTable.unitId, unitsTable.id))
+      .leftJoin(warehousesTable, eq(stockLevelsTable.warehouseId, warehousesTable.id))
+      .where(and(...conds))
+      .orderBy(productsTable.name);
+    res.json(rows.map(r => ({
+      id: r.stockLevel.id,
+      productId: r.stockLevel.productId,
+      warehouseId: r.stockLevel.warehouseId,
+      quantity: r.stockLevel.quantity,
+      reserved: r.stockLevel.reserved,
+      warehouseName: r.warehouseName,
+      product: { ...r.product, unitName: r.unitName },
+    })));
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 
-router.post("/warehouse/stock-movements", requireAuth, async (req, res) => {
-  const { productId, type, quantity, notes } = req.body;
-  const currentUser = (req as any).currentUser;
+// ── Receipts ──────────────────────────────────────────────
+router.get("/receipts", requireAuth, async (req, res) => {
+  const { page = "1", limit = "20" } = req.query as Record<string, string>;
+  const pageNum = parseInt(page), limitNum = parseInt(limit);
+  const offset = (pageNum - 1) * limitNum;
   try {
-    const [product] = await db.select().from(productsTable).where(eq(productsTable.id, productId));
-    if (!product) return res.status(404).json({ error: "Product not found" });
+    const [total] = await db.select({ count: sql<number>`count(*)` }).from(receiptsTable);
+    const receipts = await db.select().from(receiptsTable)
+      .orderBy(desc(receiptsTable.createdAt)).limit(limitNum).offset(offset);
+    res.json({ data: receipts, total: Number(total.count), page: pageNum, limit: limitNum });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
 
-    const prevStock = parseFloat(String(product.stock));
-    let newStock: number;
-    const qty = parseFloat(String(quantity));
-
-    if (type === "receipt" || type === "transfer") {
-      newStock = prevStock + qty;
-    } else {
-      newStock = prevStock - qty;
-      if (newStock < 0) return res.status(400).json({ error: "Insufficient stock" });
-    }
-
-    await db.update(productsTable).set({ stock: String(newStock), updatedAt: new Date() }).where(eq(productsTable.id, productId));
-
-    const [movement] = await db.insert(stockMovementsTable).values({
-      productId,
-      type,
-      quantity: String(quantity),
-      previousStock: String(prevStock),
-      newStock: String(newStock),
-      notes,
-      createdBy: currentUser.id,
+router.post("/receipts", requireAuth, async (req, res) => {
+  const user = (req as any).currentUser;
+  const { supplierId, organizationId, warehouseId, comment, items = [] } = req.body;
+  try {
+    const number = nextNumber("ПП");
+    const totalCost = items.reduce((s: number, i: any) => s + Number(i.costPrice) * Number(i.quantity), 0);
+    const [receipt] = await db.insert(receiptsTable).values({
+      number, supplierId, organizationId, warehouseId, status: "draft",
+      totalCost: String(totalCost), comment, createdBy: user.id,
     }).returning();
+    if (items.length > 0) {
+      await db.insert(receiptItemsTable).values(items.map((it: any) => ({
+        receiptId: receipt.id, productId: it.productId || null,
+        nameSnapshot: it.nameSnapshot || it.name,
+        articleSnapshot: it.articleSnapshot || it.article,
+        quantity: String(it.quantity),
+        costPrice: String(it.costPrice),
+        total: String(Number(it.costPrice) * Number(it.quantity)),
+      })));
+    }
+    res.status(201).json(await getReceiptFull(receipt.id));
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
 
-    const [row] = await db.select({ movement: stockMovementsTable, productName: productsTable.name })
-      .from(stockMovementsTable)
+router.get("/receipts/:id", requireAuth, async (req, res) => {
+  try {
+    const full = await getReceiptFull(parseInt(req.params.id));
+    if (!full) return res.status(404).json({ error: "Not found" });
+    res.json(full);
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+router.post("/receipts/:id/post", requireAuth, async (req, res) => {
+  const id = parseInt(req.params.id);
+  const user = (req as any).currentUser;
+  try {
+    const [receipt] = await db.select().from(receiptsTable).where(eq(receiptsTable.id, id));
+    if (!receipt) return res.status(404).json({ error: "Not found" });
+    if (receipt.status === "posted") return res.status(400).json({ error: "Already posted" });
+    const items = await db.select().from(receiptItemsTable).where(eq(receiptItemsTable.receiptId, id));
+    for (const item of items) {
+      if (!item.productId || !receipt.warehouseId) continue;
+      const [level] = await db.select().from(stockLevelsTable)
+        .where(and(eq(stockLevelsTable.productId, item.productId), eq(stockLevelsTable.warehouseId, receipt.warehouseId)));
+      const before = Number(level?.quantity || 0);
+      const after = before + Number(item.quantity);
+      if (level) {
+        await db.update(stockLevelsTable).set({ quantity: String(after) })
+          .where(and(eq(stockLevelsTable.productId, item.productId), eq(stockLevelsTable.warehouseId, receipt.warehouseId)));
+      } else {
+        await db.insert(stockLevelsTable).values({ productId: item.productId, warehouseId: receipt.warehouseId, quantity: item.quantity, reserved: "0" });
+      }
+      await db.insert(stockMovementsTable).values({
+        productId: item.productId, warehouseId: receipt.warehouseId, type: "receipt",
+        quantity: item.quantity, quantityBefore: String(before), quantityAfter: String(after),
+        documentType: "receipt", documentId: id,
+        notes: `Приход ${receipt.number}`, createdBy: user.id,
+      });
+    }
+    await db.update(receiptsTable).set({ status: "posted", postedAt: new Date() }).where(eq(receiptsTable.id, id));
+    res.json({ success: true });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+// ── Stock movements ──────────────────────────────────────────────
+router.get("/movements", requireAuth, async (req, res) => {
+  const { productId, warehouseId, type, page = "1", limit = "30" } = req.query as Record<string, string>;
+  const pageNum = parseInt(page), limitNum = parseInt(limit);
+  const offset = (pageNum - 1) * limitNum;
+  try {
+    const conds: any[] = [];
+    if (productId) conds.push(eq(stockMovementsTable.productId, parseInt(productId)));
+    if (warehouseId) conds.push(eq(stockMovementsTable.warehouseId, parseInt(warehouseId)));
+    if (type) conds.push(eq(stockMovementsTable.type, type as any));
+    const where = conds.length ? and(...conds) : undefined;
+    const [total] = await db.select({ count: sql<number>`count(*)` }).from(stockMovementsTable).where(where);
+    const movements = await db.select({
+      movement: stockMovementsTable,
+      productName: productsTable.name,
+      productArticle: productsTable.article,
+      warehouseName: warehousesTable.name,
+    }).from(stockMovementsTable)
       .leftJoin(productsTable, eq(stockMovementsTable.productId, productsTable.id))
-      .where(eq(stockMovementsTable.id, movement.id));
-
-    res.status(201).json({ ...row.movement, productName: row.productName });
-  } catch {
-    res.status(500).json({ error: "Server error" });
-  }
+      .leftJoin(warehousesTable, eq(stockMovementsTable.warehouseId, warehousesTable.id))
+      .where(where)
+      .orderBy(desc(stockMovementsTable.createdAt)).limit(limitNum).offset(offset);
+    res.json({
+      data: movements.map(r => ({ ...r.movement, productName: r.productName, productArticle: r.productArticle, warehouseName: r.warehouseName })),
+      total: Number(total.count), page: pageNum, limit: limitNum,
+    });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 
-router.get("/warehouse/suppliers", requireAuth, async (_req, res) => {
-  try {
-    const suppliers = await db.select().from(suppliersTable).orderBy(suppliersTable.name);
-    res.json(suppliers);
-  } catch {
-    res.status(500).json({ error: "Server error" });
-  }
-});
-
-router.post("/warehouse/suppliers", requireAuth, async (req, res) => {
-  const { name, contactPerson, email, phone, address, notes } = req.body;
-  try {
-    const [supplier] = await db.insert(suppliersTable).values({ name, contactPerson, email, phone, address, notes }).returning();
-    res.status(201).json(supplier);
-  } catch {
-    res.status(500).json({ error: "Server error" });
-  }
-});
+async function getReceiptFull(id: number) {
+  const [receipt] = await db.select().from(receiptsTable).where(eq(receiptsTable.id, id));
+  if (!receipt) return null;
+  const items = await db.select({
+    item: receiptItemsTable, productName: productsTable.name, productArticle: productsTable.article,
+  }).from(receiptItemsTable)
+    .leftJoin(productsTable, eq(receiptItemsTable.productId, productsTable.id))
+    .where(eq(receiptItemsTable.receiptId, id));
+  return { ...receipt, items: items.map(r => ({ ...r.item, productName: r.productName, productArticle: r.productArticle })) };
+}
 
 export default router;

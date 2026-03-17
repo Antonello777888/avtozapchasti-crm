@@ -1,0 +1,112 @@
+import { Router } from "express";
+import { db } from "@workspace/db";
+import { supplierOrdersTable, supplierOrderItemsTable, suppliersTable, productsTable } from "@workspace/db/schema";
+import { eq, ilike, sql, and, isNull, desc, or } from "drizzle-orm";
+import { requireAuth } from "../middlewares/auth.js";
+
+const router = Router();
+
+function nextNumber(prefix: string) {
+  const now = new Date();
+  const y = now.getFullYear(), m = String(now.getMonth() + 1).padStart(2, "0"), d = String(now.getDate()).padStart(2, "0");
+  return `${prefix}-${y}${m}${d}-${String(Math.floor(Math.random() * 9000) + 1000)}`;
+}
+
+router.get("/supplier-orders", requireAuth, async (req, res) => {
+  const { search, status, supplierId, page = "1", limit = "20" } = req.query as Record<string, string>;
+  const pageNum = parseInt(page), limitNum = parseInt(limit);
+  const offset = (pageNum - 1) * limitNum;
+  try {
+    const conds: any[] = [];
+    if (status) conds.push(eq(supplierOrdersTable.status, status as any));
+    if (supplierId) conds.push(eq(supplierOrdersTable.supplierId, parseInt(supplierId)));
+    if (search) conds.push(ilike(supplierOrdersTable.number, `%${search}%`));
+    const where = conds.length ? and(...conds) : undefined;
+    const [total] = await db.select({ count: sql<number>`count(*)` }).from(supplierOrdersTable).where(where);
+    const orders = await db.select({
+      order: supplierOrdersTable,
+      supplierName: suppliersTable.name,
+    }).from(supplierOrdersTable)
+      .leftJoin(suppliersTable, eq(supplierOrdersTable.supplierId, suppliersTable.id))
+      .where(where)
+      .orderBy(desc(supplierOrdersTable.createdAt))
+      .limit(limitNum).offset(offset);
+    res.json({
+      data: orders.map(r => ({ ...r.order, supplierName: r.supplierName })),
+      total: Number(total.count), page: pageNum, limit: limitNum,
+    });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+router.post("/supplier-orders", requireAuth, async (req, res) => {
+  const user = (req as any).currentUser;
+  const { supplierId, customerOrderId, comment, expectedDate, items = [] } = req.body;
+  try {
+    const number = nextNumber("ЗП");
+    const totalCost = items.reduce((s: number, i: any) => s + Number(i.costPrice) * Number(i.quantity), 0);
+    const [order] = await db.insert(supplierOrdersTable).values({
+      number, supplierId, customerOrderId: customerOrderId || null,
+      status: "draft", comment, expectedDate: expectedDate ? new Date(expectedDate) : null,
+      totalCost: String(totalCost), createdBy: user.id,
+    }).returning();
+    if (items.length > 0) {
+      await db.insert(supplierOrderItemsTable).values(items.map((it: any) => ({
+        supplierOrderId: order.id, productId: it.productId || null,
+        nameSnapshot: it.nameSnapshot || it.name,
+        articleSnapshot: it.articleSnapshot || it.article,
+        quantity: String(it.quantity), costPrice: String(it.costPrice),
+        total: String(Number(it.costPrice) * Number(it.quantity)),
+        orderItemId: it.orderItemId || null,
+      })));
+    }
+    res.status(201).json(await getOrderFull(order.id));
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+router.get("/supplier-orders/:id", requireAuth, async (req, res) => {
+  try {
+    const full = await getOrderFull(parseInt(req.params.id));
+    if (!full) return res.status(404).json({ error: "Not found" });
+    res.json(full);
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+router.put("/supplier-orders/:id", requireAuth, async (req, res) => {
+  const id = parseInt(req.params.id);
+  const { status, comment, expectedDate, trackingNumber } = req.body;
+  try {
+    const [order] = await db.update(supplierOrdersTable)
+      .set({ status, comment, expectedDate: expectedDate ? new Date(expectedDate) : null, trackingNumber, updatedAt: new Date() })
+      .where(eq(supplierOrdersTable.id, id)).returning();
+    res.json(order);
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+router.put("/supplier-orders/:id/receive", requireAuth, async (req, res) => {
+  const id = parseInt(req.params.id);
+  try {
+    const [order] = await db.update(supplierOrdersTable)
+      .set({ status: "received", receivedAt: new Date(), updatedAt: new Date() })
+      .where(eq(supplierOrdersTable.id, id)).returning();
+    res.json(order);
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+async function getOrderFull(id: number) {
+  const [order] = await db.select({
+    order: supplierOrdersTable,
+    supplierName: suppliersTable.name,
+    supplierPhone: suppliersTable.phone,
+  }).from(supplierOrdersTable)
+    .leftJoin(suppliersTable, eq(supplierOrdersTable.supplierId, suppliersTable.id))
+    .where(eq(supplierOrdersTable.id, id));
+  if (!order) return null;
+  const items = await db.select({
+    item: supplierOrderItemsTable, productName: productsTable.name, productArticle: productsTable.article,
+  }).from(supplierOrderItemsTable)
+    .leftJoin(productsTable, eq(supplierOrderItemsTable.productId, productsTable.id))
+    .where(eq(supplierOrderItemsTable.supplierOrderId, id));
+  return { ...order.order, supplierName: order.supplierName, supplierPhone: order.supplierPhone, items: items.map(r => ({ ...r.item, productName: r.productName, productArticle: r.productArticle })) };
+}
+
+export default router;

@@ -1,0 +1,185 @@
+import { useState } from "react";
+import { useClients, useCreateClient, useUpdateClient, useDeleteClient } from "@/lib/api";
+import { Plus, Search, Phone, Mail, Car, Edit2, Trash2, User, Building2, AlertTriangle, Lock } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+
+const TYPE_LABEL: Record<string, string> = { retail: "Розница", wholesale: "Опт" };
+
+export default function ClientsPage() {
+  const [search, setSearch] = useState("");
+  const [type, setType] = useState("");
+  const [page] = useState(1);
+  const [modal, setModal] = useState<"none" | "create" | "edit">("none");
+  const [editClient, setEditClient] = useState<any>(null);
+  const [form, setForm] = useState({ name: "", type: "retail", comment: "", noOrder: false, prepaymentOnly: false, phones: [{ phone: "", label: "Основной" }], emails: [] as any[] });
+  const { toast } = useToast();
+
+  const { data, isLoading, refetch } = useClients({ search: search || undefined, type: type || undefined, page });
+  const createMut = useCreateClient();
+  const updateMut = useUpdateClient();
+  const deleteMut = useDeleteClient();
+
+  const clients = data?.data ?? [];
+  const total = data?.total ?? 0;
+
+  function openCreate() { setForm({ name: "", type: "retail", comment: "", noOrder: false, prepaymentOnly: false, phones: [{ phone: "", label: "Основной" }], emails: [] }); setModal("create"); }
+  function openEdit(c: any) {
+    setEditClient(c);
+    setForm({ name: c.name, type: c.type, comment: c.comment || "", noOrder: c.noOrder, prepaymentOnly: c.prepaymentOnly, phones: c.phones?.length ? c.phones : [{ phone: "", label: "Основной" }], emails: c.emails || [] });
+    setModal("edit");
+  }
+
+  async function handleSubmit() {
+    try {
+      if (modal === "create") {
+        await createMut.mutateAsync({ ...form, phones: form.phones.filter(p => p.phone), emails: form.emails.filter(e => e.email) });
+        toast({ title: "Клиент добавлен" });
+      } else {
+        await updateMut.mutateAsync({ id: editClient.id, data: { ...form, phones: form.phones.filter(p => p.phone), emails: form.emails.filter(e => e.email) } });
+        toast({ title: "Клиент обновлён" });
+      }
+      refetch();
+      setModal("none");
+    } catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
+  }
+
+  async function handleDelete(id: number) {
+    if (!confirm("Удалить клиента?")) return;
+    try { await deleteMut.mutateAsync(id); refetch(); toast({ title: "Клиент удалён" }); }
+    catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex justify-between items-center">
+        <div>
+          <h1 className="text-2xl font-bold">Клиенты</h1>
+          <p className="text-sm text-muted-foreground mt-1">Всего: {total}</p>
+        </div>
+        <button onClick={openCreate} className="flex items-center gap-2 bg-primary text-primary-foreground px-4 py-2 rounded-lg hover:bg-primary/90 text-sm font-medium">
+          <Plus size={16} /> Новый клиент
+        </button>
+      </div>
+
+      {/* Filters */}
+      <div className="flex gap-3">
+        <div className="relative flex-1 min-w-48">
+          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <input className="w-full pl-9 pr-4 py-2 text-sm border border-border rounded-lg bg-background focus:outline-none focus:ring-2 focus:ring-primary/30"
+            placeholder="Поиск клиента..." value={search} onChange={e => setSearch(e.target.value)} />
+        </div>
+        <select className="px-3 py-2 text-sm border border-border rounded-lg bg-background"
+          value={type} onChange={e => setType(e.target.value)}>
+          <option value="">Все типы</option>
+          <option value="retail">Розница</option>
+          <option value="wholesale">Опт</option>
+        </select>
+      </div>
+
+      {/* Grid */}
+      {isLoading ? (
+        <div className="text-center py-12 text-muted-foreground">Загрузка...</div>
+      ) : clients.length === 0 ? (
+        <div className="text-center py-16 text-muted-foreground">
+          <User size={40} className="mx-auto opacity-20 mb-3" />
+          <p>Клиентов нет</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {clients.map((c: any) => (
+            <div key={c.id} className="border border-border rounded-xl p-5 bg-card shadow-sm hover:shadow-md transition-shadow">
+              <div className="flex items-start justify-between mb-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary">
+                    {c.type === "wholesale" ? <Building2 size={18} /> : <User size={18} />}
+                  </div>
+                  <div>
+                    <div className="font-semibold text-sm">{c.name}</div>
+                    <div className="flex items-center gap-1.5 mt-0.5">
+                      <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${c.type === "wholesale" ? "bg-blue-100 text-blue-700" : "bg-gray-100 text-gray-600"}`}>
+                        {TYPE_LABEL[c.type] || c.type}
+                      </span>
+                      {c.noOrder && <span className="text-xs px-1.5 py-0.5 rounded-full bg-red-100 text-red-700 font-medium flex items-center gap-0.5"><AlertTriangle size={10} /> Нет заказов</span>}
+                      {c.prepaymentOnly && <span className="text-xs px-1.5 py-0.5 rounded-full bg-orange-100 text-orange-700 font-medium flex items-center gap-0.5"><Lock size={10} /> Предоплата</span>}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex gap-1.5">
+                  <button onClick={() => openEdit(c)} className="p-1.5 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-lg transition-colors">
+                    <Edit2 size={14} />
+                  </button>
+                  <button onClick={() => handleDelete(c.id)} className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg transition-colors">
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              </div>
+              {c.phones?.length > 0 && (
+                <div className="text-sm text-muted-foreground flex items-center gap-1.5 mt-1">
+                  <Phone size={12} className="shrink-0" />
+                  <span>{c.phones[0].phone}</span>
+                </div>
+              )}
+              {c.comment && <p className="text-xs text-muted-foreground mt-2 line-clamp-2">{c.comment}</p>}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Modal */}
+      {modal !== "none" && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/40" onClick={() => setModal("none")} />
+          <div className="relative bg-background rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between p-6 border-b border-border sticky top-0 bg-background">
+              <h2 className="text-lg font-bold">{modal === "create" ? "Новый клиент" : "Редактировать клиента"}</h2>
+            </div>
+            <div className="p-6 space-y-4">
+              <div>
+                <label className="block text-sm font-medium mb-1">Имя / Название *</label>
+                <input className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background" value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} placeholder="ФИО или название организации" />
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">Тип</label>
+                <select className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background" value={form.type} onChange={e => setForm(p => ({ ...p, type: e.target.value }))}>
+                  <option value="retail">Розница</option>
+                  <option value="wholesale">Опт</option>
+                </select>
+              </div>
+              <div className="flex gap-4">
+                <label className="flex items-center gap-2 text-sm cursor-pointer">
+                  <input type="checkbox" checked={form.noOrder} onChange={e => setForm(p => ({ ...p, noOrder: e.target.checked }))} />
+                  Не работать
+                </label>
+                <label className="flex items-center gap-2 text-sm cursor-pointer">
+                  <input type="checkbox" checked={form.prepaymentOnly} onChange={e => setForm(p => ({ ...p, prepaymentOnly: e.target.checked }))} />
+                  Только предоплата
+                </label>
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-2">Телефоны</label>
+                {form.phones.map((ph, i) => (
+                  <div key={i} className="flex gap-2 mb-2">
+                    <input className="flex-1 border border-border rounded-lg px-3 py-1.5 text-sm bg-background" value={ph.phone} onChange={e => setForm(p => ({ ...p, phones: p.phones.map((x, j) => j === i ? { ...x, phone: e.target.value } : x) }))} placeholder="+7 (xxx) xxx-xx-xx" />
+                    <input className="w-28 border border-border rounded-lg px-3 py-1.5 text-sm bg-background" value={ph.label} onChange={e => setForm(p => ({ ...p, phones: p.phones.map((x, j) => j === i ? { ...x, label: e.target.value } : x) }))} placeholder="Метка" />
+                  </div>
+                ))}
+                <button onClick={() => setForm(p => ({ ...p, phones: [...p.phones, { phone: "", label: "" }] }))} className="text-xs text-primary hover:underline">+ Добавить телефон</button>
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">Комментарий</label>
+                <textarea className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background resize-none" rows={2} value={form.comment} onChange={e => setForm(p => ({ ...p, comment: e.target.value }))} />
+              </div>
+            </div>
+            <div className="px-6 py-4 border-t border-border flex justify-end gap-3">
+              <button onClick={() => setModal("none")} className="px-4 py-2 text-sm border border-border rounded-lg hover:bg-muted">Отмена</button>
+              <button onClick={handleSubmit} disabled={!form.name || createMut.isPending || updateMut.isPending}
+                className="px-4 py-2 text-sm bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 disabled:opacity-50 font-medium">
+                {createMut.isPending || updateMut.isPending ? "Сохранение..." : "Сохранить"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

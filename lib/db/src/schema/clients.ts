@@ -1,20 +1,47 @@
-import { pgTable, serial, text, numeric, timestamp } from "drizzle-orm/pg-core";
-import { createInsertSchema } from "drizzle-zod";
-import { z } from "zod/v4";
+import { pgTable, serial, text, boolean, timestamp, integer, pgEnum } from "drizzle-orm/pg-core";
+import { usersTable } from "./users";
+
+export const clientTypeEnum = pgEnum("client_type", ["retail", "wholesale", "online"]);
 
 export const clientsTable = pgTable("clients", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
-  email: text("email"),
-  phone: text("phone"),
-  company: text("company"),
-  address: text("address"),
-  notes: text("notes"),
-  totalPurchases: numeric("total_purchases", { precision: 12, scale: 2 }).notNull().default("0"),
+  type: clientTypeEnum("type").notNull().default("retail"),
+  comment: text("comment"),
+  noOrder: boolean("no_order").notNull().default(false),
+  prepaymentOnly: boolean("prepayment_only").notNull().default(false),
+  createdBy: integer("created_by").references(() => usersTable.id, { onDelete: "set null" }),
+  deletedAt: timestamp("deleted_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
-export const insertClientSchema = createInsertSchema(clientsTable).omit({ id: true, createdAt: true, updatedAt: true, totalPurchases: true });
-export type InsertClient = z.infer<typeof insertClientSchema>;
+export const clientPhonesTable = pgTable("client_phones", {
+  id: serial("id").primaryKey(),
+  clientId: integer("client_id").notNull().references(() => clientsTable.id, { onDelete: "cascade" }),
+  phone: text("phone").notNull(),
+  label: text("label"),
+});
+
+export const clientEmailsTable = pgTable("client_emails", {
+  id: serial("id").primaryKey(),
+  clientId: integer("client_id").notNull().references(() => clientsTable.id, { onDelete: "cascade" }),
+  email: text("email").notNull(),
+  label: text("label"),
+});
+
+export const clientVehiclesTable = pgTable("client_vehicles", {
+  id: serial("id").primaryKey(),
+  clientId: integer("client_id").notNull().references(() => clientsTable.id, { onDelete: "cascade" }),
+  make: text("make").notNull(),
+  model: text("model"),
+  year: integer("year"),
+  vin: text("vin"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
 export type Client = typeof clientsTable.$inferSelect;
+export type ClientPhone = typeof clientPhonesTable.$inferSelect;
+export type ClientEmail = typeof clientEmailsTable.$inferSelect;
+export type ClientVehicle = typeof clientVehiclesTable.$inferSelect;

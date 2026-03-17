@@ -1,0 +1,483 @@
+import { Router } from "express";
+import { db } from "@workspace/db";
+import {
+  customerOrdersTable, customerOrderItemsTable,
+  clientsTable, usersTable, organizationsTable,
+  productsTable, stockLevelsTable, stockMovementsTable,
+  realizationsTable, realizationItemsTable,
+  returnsTable, returnItemsTable,
+  paymentsTable, paymentItemsTable, financeAccountsTable,
+  orderExtrasTable, supplierOrdersTable, receiptsTable,
+} from "@workspace/db/schema";
+import { eq, ilike, sql, and, desc, inArray, or } from "drizzle-orm";
+import { requireAuth } from "../middlewares/auth.js";
+
+const router = Router();
+
+function getNextNumber(prefix: string) {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  const rand = String(Math.floor(Math.random() * 9000) + 1000);
+  return `${prefix}-${y}${m}${d}-${rand}`;
+}
+
+// ── List orders ──────────────────────────────────────────────
+router.get("/orders", requireAuth, async (req, res) => {
+  const { search, status, clientId, managerId, page = "1", limit = "20" } = req.query as Record<string, string>;
+  const pageNum = parseInt(page), limitNum = parseInt(limit);
+  const offset = (pageNum - 1) * limitNum;
+
+  try {
+    const conds: any[] = [];
+    if (status) conds.push(eq(customerOrdersTable.status, status as any));
+    if (clientId) conds.push(eq(customerOrdersTable.clientId, parseInt(clientId)));
+    if (managerId) conds.push(eq(customerOrdersTable.managerId, parseInt(managerId)));
+    if (search) conds.push(or(
+      ilike(customerOrdersTable.number, `%${search}%`),
+      ilike(clientsTable.name, `%${search}%`),
+    ));
+
+    const where = conds.length ? and(...conds) : undefined;
+
+    const [total] = await db
+      .select({ count: sql<number>`count(*)` })
+      .from(customerOrdersTable)
+      .leftJoin(clientsTable, eq(customerOrdersTable.clientId, clientsTable.id))
+      .where(where);
+
+    const rows = await db
+      .select({
+        order: customerOrdersTable,
+        clientName: clientsTable.name,
+        managerName: usersTable.name,
+      })
+      .from(customerOrdersTable)
+      .leftJoin(clientsTable, eq(customerOrdersTable.clientId, clientsTable.id))
+      .leftJoin(usersTable, eq(customerOrdersTable.managerId, usersTable.id))
+      .where(where)
+      .orderBy(desc(customerOrdersTable.createdAt))
+      .limit(limitNum)
+      .offset(offset);
+
+    res.json({
+      data: rows.map(r => ({ ...r.order, clientName: r.clientName, managerName: r.managerName })),
+      total: Number(total.count),
+      page: pageNum,
+      limit: limitNum,
+    });
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// ── Create order ──────────────────────────────────────────────
+router.post("/orders", requireAuth, async (req, res) => {
+  const user = (req as any).currentUser;
+  const { clientId, organizationId, managerId, comment, internalNote, items = [] } = req.body;
+  try {
+    const number = getNextNumber("ЗП");
+    const [order] = await db.insert(customerOrdersTable).values({
+      number,
+      clientId: clientId || null,
+      organizationId: organizationId || null,
+      managerId: managerId || user.id,
+      status: "new",
+      comment,
+      internalNote,
+      createdBy: user.id,
+    }).returning();
+
+    if (items.length > 0) {
+      await db.insert(customerOrderItemsTable).values(
+        items.map((it: any) => ({
+          orderId: order.id,
+          productId: it.productId || null,
+          articleSnapshot: it.articleSnapshot || it.article,
+          brandSnapshot: it.brandSnapshot || it.brand,
+          nameSnapshot: it.nameSnapshot || it.name,
+          quantity: String(it.quantity),
+          retailPrice: String(it.retailPrice),
+          costPrice: it.costPrice ? String(it.costPrice) : null,
+          supplyStatus: "pending",
+          status: "pending",
+          notes: it.notes,
+        }))
+      );
+      // Update order total
+      const totalRevenue = items.reduce((s: number, i: any) => s + Number(i.retailPrice) * Number(i.quantity), 0);
+      await db.update(customerOrdersTable).set({ totalRevenue: String(totalRevenue) }).where(eq(customerOrdersTable.id, order.id));
+    }
+
+    const full = await getOrderFull(order.id);
+    res.status(201).json(full);
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// ── Get order detail ──────────────────────────────────────────────
+router.get("/orders/:id", requireAuth, async (req, res) => {
+  const id = parseInt(req.params.id);
+  try {
+    const full = await getOrderFull(id);
+    if (!full) return res.status(404).json({ error: "Not found" });
+    res.json(full);
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// ── Update order ──────────────────────────────────────────────
+router.put("/orders/:id", requireAuth, async (req, res) => {
+  const id = parseInt(req.params.id);
+  const { status, comment, internalNote, clientId, managerId, organizationId } = req.body;
+  try {
+    await db.update(customerOrdersTable)
+      .set({ status, comment, internalNote, clientId, managerId, organizationId, updatedAt: new Date() })
+      .where(eq(customerOrdersTable.id, id));
+    const full = await getOrderFull(id);
+    res.json(full);
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// ── Add item to order ──────────────────────────────────────────────
+router.post("/orders/:id/items", requireAuth, async (req, res) => {
+  const orderId = parseInt(req.params.id);
+  const { productId, articleSnapshot, brandSnapshot, nameSnapshot, quantity, retailPrice, costPrice, notes } = req.body;
+  try {
+    const [item] = await db.insert(customerOrderItemsTable).values({
+      orderId, productId: productId || null,
+      articleSnapshot, brandSnapshot, nameSnapshot,
+      quantity: String(quantity), retailPrice: String(retailPrice),
+      costPrice: costPrice ? String(costPrice) : null,
+      notes, supplyStatus: "pending", status: "pending",
+    }).returning();
+    await recalcOrderTotals(orderId);
+    res.status(201).json(item);
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// ── Update item ──────────────────────────────────────────────
+router.put("/orders/:id/items/:itemId", requireAuth, async (req, res) => {
+  const itemId = parseInt(req.params.itemId);
+  const { quantity, retailPrice, costPrice, notes, warehouseId } = req.body;
+  try {
+    const [item] = await db.update(customerOrderItemsTable)
+      .set({ quantity: String(quantity), retailPrice: String(retailPrice), costPrice: costPrice ? String(costPrice) : null, notes, warehouseId: warehouseId || null, updatedAt: new Date() })
+      .where(eq(customerOrderItemsTable.id, itemId))
+      .returning();
+    await recalcOrderTotals(parseInt(req.params.id));
+    res.json(item);
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// ── Delete item ──────────────────────────────────────────────
+router.delete("/orders/:id/items/:itemId", requireAuth, async (req, res) => {
+  const itemId = parseInt(req.params.itemId);
+  const orderId = parseInt(req.params.id);
+  try {
+    await db.delete(customerOrderItemsTable).where(eq(customerOrderItemsTable.id, itemId));
+    await recalcOrderTotals(orderId);
+    res.json({ success: true });
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// ── Realize order (write off from stock) ──────────────────────────────────────────────
+router.post("/orders/:id/realize", requireAuth, async (req, res) => {
+  const orderId = parseInt(req.params.id);
+  const user = (req as any).currentUser;
+  const { itemIds, warehouseId, comment } = req.body; // itemIds: number[] (partial) or empty for all
+
+  try {
+    const order = await db.query.customerOrdersTable.findFirst({ where: eq(customerOrdersTable.id, orderId) });
+    if (!order) return res.status(404).json({ error: "Order not found" });
+
+    const allItems = await db.select().from(customerOrderItemsTable)
+      .where(and(eq(customerOrderItemsTable.orderId, orderId), eq(customerOrderItemsTable.status, "pending")));
+
+    const toRealize = itemIds?.length ? allItems.filter(i => itemIds.includes(i.id)) : allItems;
+    if (toRealize.length === 0) return res.status(400).json({ error: "No items to realize" });
+
+    const number = getNextNumber("РЕ");
+    const totalRevenue = toRealize.reduce((s, i) => s + Number(i.retailPrice) * Number(i.quantity), 0);
+    const totalCost = toRealize.reduce((s, i) => s + Number(i.costPrice || 0) * Number(i.quantity), 0);
+
+    const [real] = await db.insert(realizationsTable).values({
+      number, orderId, organizationId: order.organizationId,
+      warehouseId: warehouseId || null,
+      status: "posted", date: new Date(), comment,
+      totalRevenue: String(totalRevenue), totalCost: String(totalCost),
+      createdBy: user.id,
+    }).returning();
+
+    for (const item of toRealize) {
+      await db.insert(realizationItemsTable).values({
+        realizationId: real.id, orderItemId: item.id,
+        productId: item.productId,
+        nameSnapshot: item.nameSnapshot, articleSnapshot: item.articleSnapshot,
+        quantity: item.quantity,
+        retailPrice: item.retailPrice,
+        costPrice: item.costPrice || "0",
+        total: String(Number(item.retailPrice) * Number(item.quantity)),
+      });
+
+      await db.update(customerOrderItemsTable)
+        .set({ status: "realized", updatedAt: new Date() })
+        .where(eq(customerOrderItemsTable.id, item.id));
+
+      // Write off from stock
+      if (item.productId && warehouseId) {
+        const [level] = await db.select().from(stockLevelsTable)
+          .where(and(eq(stockLevelsTable.productId, item.productId), eq(stockLevelsTable.warehouseId, warehouseId)));
+        const before = Number(level?.quantity || 0);
+        const after = Math.max(0, before - Number(item.quantity));
+        if (level) {
+          await db.update(stockLevelsTable)
+            .set({ quantity: String(after) })
+            .where(and(eq(stockLevelsTable.productId, item.productId), eq(stockLevelsTable.warehouseId, warehouseId)));
+        }
+        await db.insert(stockMovementsTable).values({
+          productId: item.productId, warehouseId,
+          type: "realization",
+          quantity: item.quantity,
+          quantityBefore: String(before), quantityAfter: String(after),
+          documentType: "realization", documentId: real.id,
+          notes: `Реализация ${real.number} по заказу ${order.number}`,
+          createdBy: user.id,
+        });
+      }
+    }
+
+    await db.update(customerOrdersTable)
+      .set({ status: "issued", updatedAt: new Date() })
+      .where(eq(customerOrdersTable.id, orderId));
+
+    await recalcOrderTotals(orderId);
+    res.json({ realization: real });
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// ── Return items ──────────────────────────────────────────────
+router.post("/orders/:id/return", requireAuth, async (req, res) => {
+  const orderId = parseInt(req.params.id);
+  const user = (req as any).currentUser;
+  const { itemIds, returnToStock, warehouseId, reason } = req.body;
+
+  try {
+    const order = await db.query.customerOrdersTable.findFirst({ where: eq(customerOrdersTable.id, orderId) });
+    if (!order) return res.status(404).json({ error: "Order not found" });
+
+    const realizedItems = await db.select().from(customerOrderItemsTable)
+      .where(and(eq(customerOrderItemsTable.orderId, orderId), eq(customerOrderItemsTable.status, "realized")));
+
+    const toReturn = itemIds?.length ? realizedItems.filter(i => itemIds.includes(i.id)) : realizedItems;
+    if (toReturn.length === 0) return res.status(400).json({ error: "No realized items to return" });
+
+    const totalRefund = toReturn.reduce((s, i) => s + Number(i.retailPrice) * Number(i.quantity), 0);
+    const number = getNextNumber("ВО");
+
+    const [ret] = await db.insert(returnsTable).values({
+      number, orderId, warehouseId: warehouseId || null,
+      status: "posted", returnToStock: !!returnToStock,
+      reason, date: new Date(),
+      totalRefund: String(totalRefund),
+      createdBy: user.id,
+    }).returning();
+
+    for (const item of toReturn) {
+      await db.insert(returnItemsTable).values({
+        returnId: ret.id, orderItemId: item.id,
+        productId: item.productId,
+        nameSnapshot: item.nameSnapshot,
+        quantity: item.quantity,
+        refundAmount: String(Number(item.retailPrice) * Number(item.quantity)),
+      });
+
+      await db.update(customerOrderItemsTable)
+        .set({ status: "returned", updatedAt: new Date() })
+        .where(eq(customerOrderItemsTable.id, item.id));
+
+      // Return to stock if needed
+      if (returnToStock && item.productId && warehouseId) {
+        const [level] = await db.select().from(stockLevelsTable)
+          .where(and(eq(stockLevelsTable.productId, item.productId), eq(stockLevelsTable.warehouseId, warehouseId)));
+        const before = Number(level?.quantity || 0);
+        const after = before + Number(item.quantity);
+        if (level) {
+          await db.update(stockLevelsTable)
+            .set({ quantity: String(after) })
+            .where(and(eq(stockLevelsTable.productId, item.productId), eq(stockLevelsTable.warehouseId, warehouseId)));
+        } else {
+          await db.insert(stockLevelsTable).values({
+            productId: item.productId, warehouseId,
+            quantity: item.quantity, reserved: "0",
+          });
+        }
+        await db.insert(stockMovementsTable).values({
+          productId: item.productId, warehouseId, type: "return",
+          quantity: item.quantity, quantityBefore: String(before), quantityAfter: String(after),
+          documentType: "return", documentId: ret.id,
+          notes: `Возврат ${ret.number} по заказу ${order.number}`,
+          createdBy: user.id,
+        });
+      }
+    }
+
+    await db.update(customerOrdersTable)
+      .set({ status: "return", updatedAt: new Date() })
+      .where(eq(customerOrdersTable.id, orderId));
+
+    await recalcOrderTotals(orderId);
+    res.json({ return: ret });
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// ── Add payment ──────────────────────────────────────────────
+router.post("/orders/:id/payments", requireAuth, async (req, res) => {
+  const orderId = parseInt(req.params.id);
+  const user = (req as any).currentUser;
+  const { type = "income", totalAmount, comment, items = [] } = req.body;
+  try {
+    const [payment] = await db.insert(paymentsTable).values({
+      orderId, type, totalAmount: String(totalAmount), comment, createdBy: user.id,
+    }).returning();
+
+    if (items.length > 0) {
+      await db.insert(paymentItemsTable).values(
+        items.map((it: any) => ({ paymentId: payment.id, accountId: it.accountId, amount: String(it.amount) }))
+      );
+      // Update account balances
+      for (const it of items) {
+        const delta = type === "income" ? Number(it.amount) : -Number(it.amount);
+        await db.execute(sql`
+          UPDATE finance_accounts SET balance = balance + ${delta} WHERE id = ${it.accountId}
+        `);
+      }
+    }
+
+    // Update order paid
+    await db.execute(sql`
+      UPDATE customer_orders SET total_paid = (
+        SELECT COALESCE(SUM(total_amount), 0) FROM payments WHERE order_id = ${orderId} AND type = 'income'
+      ) WHERE id = ${orderId}
+    `);
+
+    res.status(201).json(payment);
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// ── Add extra income/expense ──────────────────────────────────────────────
+router.post("/orders/:id/extras", requireAuth, async (req, res) => {
+  const orderId = parseInt(req.params.id);
+  const user = (req as any).currentUser;
+  const { type, amount, description } = req.body;
+  try {
+    const [extra] = await db.insert(orderExtrasTable).values({
+      orderId, type, amount: String(amount), description, createdBy: user.id,
+    }).returning();
+    res.status(201).json(extra);
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// ── Get order payments ──────────────────────────────────────────────
+router.get("/orders/:id/payments", requireAuth, async (req, res) => {
+  const orderId = parseInt(req.params.id);
+  try {
+    const payments = await db.select().from(paymentsTable)
+      .where(eq(paymentsTable.orderId, orderId))
+      .orderBy(desc(paymentsTable.createdAt));
+    res.json(payments);
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// ── Helper: get full order data ──────────────────────────────────────────────
+async function getOrderFull(id: number) {
+  const [order] = await db
+    .select({
+      order: customerOrdersTable,
+      clientName: clientsTable.name,
+      clientType: clientsTable.type,
+      clientNoOrder: clientsTable.noOrder,
+      clientPrepaymentOnly: clientsTable.prepaymentOnly,
+      managerName: usersTable.name,
+      orgName: organizationsTable.name,
+    })
+    .from(customerOrdersTable)
+    .leftJoin(clientsTable, eq(customerOrdersTable.clientId, clientsTable.id))
+    .leftJoin(usersTable, eq(customerOrdersTable.managerId, usersTable.id))
+    .leftJoin(organizationsTable, eq(customerOrdersTable.organizationId, organizationsTable.id))
+    .where(eq(customerOrdersTable.id, id));
+
+  if (!order) return null;
+
+  const items = await db.select({
+    item: customerOrderItemsTable,
+    productArticle: productsTable.article,
+    productBrand: productsTable.brand,
+  })
+    .from(customerOrderItemsTable)
+    .leftJoin(productsTable, eq(customerOrderItemsTable.productId, productsTable.id))
+    .where(eq(customerOrderItemsTable.orderId, id));
+
+  const payments = await db.select().from(paymentsTable).where(eq(paymentsTable.orderId, id));
+  const extras = await db.select().from(orderExtrasTable).where(eq(orderExtrasTable.orderId, id));
+  const realizations = await db.select().from(realizationsTable).where(eq(realizationsTable.orderId, id));
+  const rets = await db.select().from(returnsTable).where(eq(returnsTable.orderId, id));
+  const supplierOrders = await db.select().from(supplierOrdersTable).where(eq(supplierOrdersTable.customerOrderId, id));
+
+  // Calculate profit
+  const revenue = items.reduce((s, r) => r.item.status === "realized" ? s + Number(r.item.retailPrice) * Number(r.item.quantity) : s, 0);
+  const cost = items.reduce((s, r) => r.item.status === "realized" ? s + Number(r.item.costPrice || 0) * Number(r.item.quantity) : s, 0);
+  const extraIncome = extras.filter(e => e.type === "income").reduce((s, e) => s + Number(e.amount), 0);
+  const extraExpense = extras.filter(e => e.type === "expense").reduce((s, e) => s + Number(e.amount), 0);
+  const grossMargin = revenue - cost;
+  const netProfit = grossMargin + extraIncome - extraExpense;
+
+  return {
+    ...order.order,
+    clientName: order.clientName,
+    clientType: order.clientType,
+    clientNoOrder: order.clientNoOrder,
+    clientPrepaymentOnly: order.clientPrepaymentOnly,
+    managerName: order.managerName,
+    orgName: order.orgName,
+    items: items.map(r => ({ ...r.item, productArticle: r.productArticle, productBrand: r.productBrand })),
+    payments,
+    extras,
+    realizations,
+    returns: rets,
+    supplierOrders,
+    profit: { revenue, cost, grossMargin, extraIncome, extraExpense, netProfit },
+  };
+}
+
+async function recalcOrderTotals(orderId: number) {
+  const items = await db.select().from(customerOrderItemsTable).where(eq(customerOrderItemsTable.orderId, orderId));
+  const totalRevenue = items.reduce((s, i) => s + Number(i.retailPrice) * Number(i.quantity), 0);
+  const totalCost = items.reduce((s, i) => s + Number(i.costPrice || 0) * Number(i.quantity), 0);
+  await db.update(customerOrdersTable)
+    .set({ totalRevenue: String(totalRevenue), totalCost: String(totalCost), updatedAt: new Date() })
+    .where(eq(customerOrdersTable.id, orderId));
+}
+
+export default router;

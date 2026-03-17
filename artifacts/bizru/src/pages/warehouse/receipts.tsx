@@ -1,0 +1,208 @@
+import { useState } from "react";
+import { useReceipts, useCreateReceipt, usePostReceipt, useSuppliers, useWarehouses, useProducts } from "@/lib/api";
+import { Plus, Send, Search, FileText } from "lucide-react";
+import { format } from "date-fns";
+import { ru } from "date-fns/locale";
+import { useToast } from "@/hooks/use-toast";
+
+const STATUS_LABEL: Record<string, { label: string; color: string }> = {
+  draft: { label: "Черновик", color: "bg-gray-100 text-gray-600" },
+  posted: { label: "Проведён", color: "bg-green-100 text-green-700" },
+  cancelled: { label: "Отменён", color: "bg-red-100 text-red-700" },
+};
+
+const fmt = (n: any) => Number(n || 0).toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+export default function ReceiptsPage() {
+  const { data, isLoading, refetch } = useReceipts();
+  const { data: suppliersData } = useSuppliers();
+  const { data: warehouses } = useWarehouses();
+  const { data: productsData } = useProducts({ limit: 100 });
+  const createMut = useCreateReceipt();
+  const postMut = usePostReceipt();
+  const { toast } = useToast();
+
+  const [modal, setModal] = useState(false);
+  const [form, setForm] = useState({ supplierId: "", warehouseId: "", comment: "" });
+  const [items, setItems] = useState<any[]>([{ nameSnapshot: "", articleSnapshot: "", productId: null, quantity: "1", costPrice: "0" }]);
+
+  const receipts = data?.data ?? [];
+  const suppliers = suppliersData?.data ?? [];
+  const products = productsData?.data ?? [];
+
+  function addItem() { setItems(p => [...p, { nameSnapshot: "", articleSnapshot: "", productId: null, quantity: "1", costPrice: "0" }]); }
+  function removeItem(idx: number) { setItems(p => p.filter((_, i) => i !== idx)); }
+  function updateItem(idx: number, field: string, value: any) { setItems(p => p.map((it, i) => i === idx ? { ...it, [field]: value } : it)); }
+  function selectProduct(idx: number, product: any) {
+    setItems(p => p.map((it, i) => i === idx ? { ...it, productId: product.id, nameSnapshot: product.name, articleSnapshot: product.article || "", costPrice: String(product.costPrice || "0") } : it));
+  }
+
+  async function handleCreate() {
+    try {
+      await createMut.mutateAsync({
+        supplierId: form.supplierId ? parseInt(form.supplierId) : null,
+        warehouseId: form.warehouseId ? parseInt(form.warehouseId) : null,
+        comment: form.comment,
+        items: items.filter(i => i.nameSnapshot).map(i => ({ ...i, productId: i.productId || null, quantity: String(i.quantity), costPrice: String(i.costPrice) })),
+      });
+      refetch();
+      setModal(false);
+      toast({ title: "Приход создан" });
+    } catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
+  }
+
+  async function handlePost(id: number) {
+    try {
+      await postMut.mutateAsync(id);
+      refetch();
+      toast({ title: "Приход проведён", description: "Остатки обновлены" });
+    } catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
+  }
+
+  const total = items.reduce((s, i) => s + Number(i.quantity) * Number(i.costPrice), 0);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex justify-between items-center">
+        <div>
+          <h1 className="text-2xl font-bold">Приходы</h1>
+          <p className="text-sm text-muted-foreground mt-1">Всего: {data?.total ?? 0}</p>
+        </div>
+        <button onClick={() => setModal(true)} className="flex items-center gap-2 bg-primary text-primary-foreground px-4 py-2 rounded-lg hover:bg-primary/90 text-sm font-medium">
+          <Plus size={16} /> Новый приход
+        </button>
+      </div>
+
+      <div className="border border-border rounded-xl overflow-hidden bg-card shadow-sm">
+        <table className="w-full text-sm">
+          <thead className="bg-muted/50 border-b border-border">
+            <tr>
+              <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Номер</th>
+              <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Дата</th>
+              <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Статус</th>
+              <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Комментарий</th>
+              <th className="text-right px-4 py-3 font-semibold text-muted-foreground">Сумма</th>
+              <th className="w-24 px-4 py-3"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {isLoading && <tr><td colSpan={6} className="text-center py-12 text-muted-foreground">Загрузка...</td></tr>}
+            {!isLoading && receipts.length === 0 && (
+              <tr><td colSpan={6} className="text-center py-16">
+                <FileText size={40} className="mx-auto opacity-20 mb-3 text-muted-foreground" />
+                <p className="text-muted-foreground">Приходов нет</p>
+              </td></tr>
+            )}
+            {receipts.map((r: any) => {
+              const st = STATUS_LABEL[r.status] ?? { label: r.status, color: "bg-gray-100 text-gray-600" };
+              return (
+                <tr key={r.id} className="border-b border-border last:border-0 hover:bg-muted/20">
+                  <td className="px-4 py-3 font-mono font-medium text-primary">{r.number}</td>
+                  <td className="px-4 py-3 text-muted-foreground">{format(new Date(r.createdAt), "dd.MM.yyyy HH:mm", { locale: ru })}</td>
+                  <td className="px-4 py-3">
+                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${st.color}`}>{st.label}</span>
+                  </td>
+                  <td className="px-4 py-3 text-muted-foreground">{r.comment || "—"}</td>
+                  <td className="px-4 py-3 text-right font-mono font-medium">{fmt(r.totalCost)} ₽</td>
+                  <td className="px-4 py-3">
+                    {r.status === "draft" && (
+                      <button onClick={() => handlePost(r.id)} disabled={postMut.isPending}
+                        className="flex items-center gap-1.5 text-xs bg-green-600 text-white px-2.5 py-1.5 rounded-lg hover:bg-green-700 disabled:opacity-50 font-medium">
+                        <Send size={12} /> Провести
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      {modal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/40" onClick={() => setModal(false)} />
+          <div className="relative bg-background rounded-xl shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between p-6 border-b border-border"><h2 className="text-lg font-bold">Новый приход</h2></div>
+            <div className="overflow-y-auto flex-1 p-6 space-y-4">
+              <div className="grid grid-cols-2 gap-3">
+                <div><label className="block text-sm font-medium mb-1">Поставщик</label>
+                  <select className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background" value={form.supplierId} onChange={e => setForm(p => ({ ...p, supplierId: e.target.value }))}>
+                    <option value="">Без поставщика</option>
+                    {suppliers.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  </select></div>
+                <div><label className="block text-sm font-medium mb-1">Склад</label>
+                  <select className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background" value={form.warehouseId} onChange={e => setForm(p => ({ ...p, warehouseId: e.target.value }))}>
+                    <option value="">Без склада</option>
+                    {(warehouses || []).map((w: any) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                  </select></div>
+              </div>
+              <div><label className="block text-sm font-medium mb-1">Комментарий</label>
+                <input className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background" value={form.comment} onChange={e => setForm(p => ({ ...p, comment: e.target.value }))} /></div>
+
+              {/* Items */}
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <label className="block text-sm font-medium">Позиции</label>
+                  <button onClick={addItem} className="text-xs text-primary hover:underline">+ Добавить</button>
+                </div>
+                <div className="border border-border rounded-lg overflow-hidden">
+                  <table className="w-full text-sm">
+                    <thead className="bg-muted/50 border-b border-border">
+                      <tr>
+                        <th className="text-left px-3 py-2 font-medium text-muted-foreground">Товар</th>
+                        <th className="text-right px-3 py-2 font-medium text-muted-foreground w-20">Кол-во</th>
+                        <th className="text-right px-3 py-2 font-medium text-muted-foreground w-28">Цена (себ.)</th>
+                        <th className="text-right px-3 py-2 font-medium text-muted-foreground w-24">Сумма</th>
+                        <th className="w-8"></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {items.map((item, idx) => (
+                        <tr key={idx} className="border-t border-border">
+                          <td className="px-3 py-2">
+                            <select className="w-full text-xs border border-border rounded px-2 py-1 bg-background mb-1" onChange={e => { const p = products.find(x => x.id === parseInt(e.target.value)); if (p) selectProduct(idx, p); }}>
+                              <option value="">Выбрать из справочника</option>
+                              {products.map((p: any) => <option key={p.id} value={p.id}>{p.article} — {p.name}</option>)}
+                            </select>
+                            <input className="w-full text-xs border border-border rounded px-2 py-1 bg-background" value={item.nameSnapshot} onChange={e => updateItem(idx, "nameSnapshot", e.target.value)} placeholder="Название" />
+                          </td>
+                          <td className="px-3 py-2">
+                            <input type="number" className="w-full text-right text-xs border border-border rounded px-2 py-1 bg-background" value={item.quantity} onChange={e => updateItem(idx, "quantity", e.target.value)} min="1" />
+                          </td>
+                          <td className="px-3 py-2">
+                            <input type="number" className="w-full text-right text-xs border border-border rounded px-2 py-1 bg-background" value={item.costPrice} onChange={e => updateItem(idx, "costPrice", e.target.value)} min="0" step="0.01" />
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono text-xs font-medium">
+                            {(Number(item.quantity) * Number(item.costPrice)).toLocaleString("ru-RU", { minimumFractionDigits: 2 })}
+                          </td>
+                          <td className="px-2 py-2">
+                            {items.length > 1 && <button onClick={() => removeItem(idx)} className="text-muted-foreground hover:text-destructive text-xs">✕</button>}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    <tfoot className="bg-muted/30 border-t border-border">
+                      <tr>
+                        <td colSpan={3} className="px-3 py-2 text-sm font-semibold text-right">Итого:</td>
+                        <td className="px-3 py-2 text-right font-mono font-bold">{fmt(total)} ₽</td>
+                        <td></td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              </div>
+            </div>
+            <div className="p-6 border-t border-border flex justify-end gap-3">
+              <button onClick={() => setModal(false)} className="px-4 py-2 text-sm border border-border rounded-lg hover:bg-muted">Отмена</button>
+              <button onClick={handleCreate} disabled={createMut.isPending}
+                className="px-4 py-2 text-sm bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 disabled:opacity-50 font-medium">
+                {createMut.isPending ? "Создание..." : "Создать приход"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
