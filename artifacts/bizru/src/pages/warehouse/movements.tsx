@@ -1,54 +1,69 @@
-import { useGetStockMovements } from "@workspace/api-client-react";
+import { useMovements } from "@/lib/api";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
+import { ArrowRightLeft } from "lucide-react";
 
-const TYPE_MAP = {
-  receipt: { label: "Приемка", color: "text-emerald-600 bg-emerald-100" },
-  shipment: { label: "Отгрузка", color: "text-blue-600 bg-blue-100" },
-  write_off: { label: "Списание", color: "text-red-600 bg-red-100" },
-  transfer: { label: "Перемещение", color: "text-purple-600 bg-purple-100" }
+const TYPE_MAP: Record<string, { label: string; color: string }> = {
+  receipt: { label: "Приёмка", color: "text-emerald-700 bg-emerald-100" },
+  shipment: { label: "Отгрузка", color: "text-blue-700 bg-blue-100" },
+  write_off: { label: "Списание", color: "text-red-700 bg-red-100" },
+  transfer: { label: "Перемещение", color: "text-purple-700 bg-purple-100" },
+  return: { label: "Возврат", color: "text-orange-700 bg-orange-100" },
 };
 
 export default function Movements() {
-  const { data: movements } = useGetStockMovements();
+  const { data, isLoading } = useMovements();
+  const movements: any[] = data?.data ?? (Array.isArray(data) ? data : []);
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-display font-bold text-foreground">Движение товаров</h1>
-        <p className="text-muted-foreground mt-1">История операций на складе</p>
+        <h1 className="text-2xl font-bold">Движение товаров</h1>
+        <p className="text-sm text-muted-foreground mt-1">История складских операций</p>
       </div>
 
-      <div className="bg-card border border-border rounded-2xl shadow-sm overflow-hidden">
-        <table className="w-full text-left">
-          <thead className="bg-muted/50 text-muted-foreground text-sm">
+      <div className="border border-border rounded-xl overflow-hidden bg-card shadow-sm">
+        <table className="w-full text-sm">
+          <thead className="bg-muted/50 border-b border-border">
             <tr>
-              <th className="py-3 px-6 font-medium">Дата</th>
-              <th className="py-3 px-6 font-medium">Тип</th>
-              <th className="py-3 px-6 font-medium">Товар</th>
-              <th className="py-3 px-6 font-medium">Кол-во</th>
+              <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Дата</th>
+              <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Тип</th>
+              <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Товар</th>
+              <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Склад</th>
+              <th className="text-right px-4 py-3 font-semibold text-muted-foreground">Кол-во</th>
+              <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Примечание</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-border">
-            {movements?.map((m) => {
-              const typeInfo = TYPE_MAP[m.type as keyof typeof TYPE_MAP];
-              const isPositive = m.type === 'receipt';
+          <tbody>
+            {isLoading && (
+              <tr><td colSpan={6} className="text-center py-12 text-muted-foreground">Загрузка...</td></tr>
+            )}
+            {!isLoading && movements.length === 0 && (
+              <tr><td colSpan={6} className="text-center py-16">
+                <ArrowRightLeft size={40} className="mx-auto mb-3 opacity-20 text-muted-foreground" />
+                <p className="text-muted-foreground">Движений нет</p>
+              </td></tr>
+            )}
+            {movements.map((m: any) => {
+              const typeInfo = TYPE_MAP[m.movementType] ?? { label: m.movementType, color: "bg-gray-100 text-gray-700" };
+              const qty = Number(m.quantity);
+              const isIn = ["receipt", "return"].includes(m.movementType);
               return (
-                <tr key={m.id} className="hover:bg-muted/30">
-                  <td className="py-3 px-6 text-sm text-muted-foreground">
-                    {format(new Date(m.createdAt), 'dd.MM.yyyy HH:mm', { locale: ru })}
+                <tr key={m.id} className="border-b border-border last:border-0 hover:bg-muted/20">
+                  <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">
+                    {format(new Date(m.createdAt), "dd.MM.yyyy HH:mm", { locale: ru })}
                   </td>
-                  <td className="py-3 px-6">
-                    <span className={`px-2.5 py-1 rounded-md text-xs font-medium ${typeInfo.color}`}>
+                  <td className="px-4 py-3">
+                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${typeInfo.color}`}>
                       {typeInfo.label}
                     </span>
                   </td>
-                  <td className="py-3 px-6 font-medium">{m.productName}</td>
-                  <td className="py-3 px-6 font-bold">
-                    <span className={isPositive ? 'text-emerald-600' : m.type === 'write_off' ? 'text-red-600' : ''}>
-                      {isPositive ? '+' : '-'}{m.quantity}
-                    </span>
+                  <td className="px-4 py-3 font-medium">{m.productName ?? m.product?.name ?? "—"}</td>
+                  <td className="px-4 py-3 text-muted-foreground">{m.warehouseName ?? m.warehouse?.name ?? "—"}</td>
+                  <td className={`px-4 py-3 text-right font-mono font-bold ${isIn ? "text-emerald-600" : "text-red-600"}`}>
+                    {isIn ? "+" : "-"}{qty}
                   </td>
+                  <td className="px-4 py-3 text-muted-foreground text-xs">{m.note ?? "—"}</td>
                 </tr>
               );
             })}

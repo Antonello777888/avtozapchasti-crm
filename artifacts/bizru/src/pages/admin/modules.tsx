@@ -1,40 +1,49 @@
-import { useGetModules, useUpdateModule } from "@workspace/api-client-react";
-import { Check, X } from "lucide-react";
+import { useModules, useUpdateModule } from "@/lib/api";
+import { Settings } from "lucide-react";
 
 export default function Modules() {
-  const { data: modules, refetch } = useGetModules();
-  const updateMut = useUpdateModule({ onSuccess: () => refetch() });
+  const { data: modules, refetch } = useModules();
+  const updateMut = useUpdateModule();
 
   const toggleModule = (id: string, current: boolean) => {
-    updateMut.mutate({ id, data: { isEnabled: !current } });
+    updateMut.mutate({ id, data: { isEnabled: !current } }, { onSuccess: () => refetch() });
   };
+
+  const modList: any[] = Array.isArray(modules) ? modules : [];
 
   return (
     <div className="space-y-6 max-w-4xl">
       <div>
-        <h1 className="text-3xl font-display font-bold text-foreground">Управление модулями</h1>
-        <p className="text-muted-foreground mt-1">Включайте и отключайте разделы системы</p>
+        <h1 className="text-2xl font-bold">Управление модулями</h1>
+        <p className="text-sm text-muted-foreground mt-1">Включайте и отключайте разделы системы</p>
       </div>
 
+      {modList.length === 0 && (
+        <div className="text-center py-16 text-muted-foreground">
+          <Settings size={40} className="mx-auto mb-3 opacity-20" />
+          <p>Загрузка...</p>
+        </div>
+      )}
+
       <div className="grid gap-4">
-        {modules?.map(mod => (
-          <div key={mod.id} className="bg-card p-5 rounded-2xl border border-border shadow-sm flex items-center justify-between">
+        {modList.map((mod: any) => (
+          <div key={mod.id} className="bg-card p-5 rounded-xl border border-border shadow-sm flex items-center justify-between">
             <div>
-              <h3 className="text-lg font-bold text-foreground flex items-center gap-2">
+              <h3 className="font-bold text-base flex items-center gap-2">
                 {mod.name}
-                {mod.isEnabled ? 
-                  <span className="bg-emerald-100 text-emerald-700 text-[10px] px-2 py-0.5 rounded-full uppercase font-bold">Активен</span> : 
-                  <span className="bg-slate-100 text-slate-500 text-[10px] px-2 py-0.5 rounded-full uppercase font-bold">Отключен</span>
+                {mod.isEnabled
+                  ? <span className="bg-emerald-100 text-emerald-700 text-[10px] px-2 py-0.5 rounded-full uppercase font-bold">Активен</span>
+                  : <span className="bg-muted text-muted-foreground text-[10px] px-2 py-0.5 rounded-full uppercase font-bold">Отключён</span>
                 }
               </h3>
-              <p className="text-sm text-muted-foreground mt-1">{mod.description}</p>
+              {mod.description && <p className="text-sm text-muted-foreground mt-1">{mod.description}</p>}
             </div>
-            
-            <button 
+            <button
               onClick={() => toggleModule(mod.id, mod.isEnabled)}
-              className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors ${mod.isEnabled ? 'bg-primary' : 'bg-slate-300'}`}
+              disabled={updateMut.isPending}
+              className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors disabled:opacity-50 ${mod.isEnabled ? "bg-primary" : "bg-muted-foreground/30"}`}
             >
-              <span className={`inline-block h-5 w-5 transform rounded-full bg-white transition-transform ${mod.isEnabled ? 'translate-x-6' : 'translate-x-1'}`} />
+              <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${mod.isEnabled ? "translate-x-6" : "translate-x-1"}`} />
             </button>
           </div>
         ))}

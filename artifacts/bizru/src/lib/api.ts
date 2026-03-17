@@ -227,3 +227,29 @@ export function useMe() {
     staleTime: 60_000,
   });
 }
+
+// ── Modules ──────────────────────────────────────────────
+export function useModules() {
+  return useQuery({ queryKey: ["modules"], queryFn: () => get<any[]>("/modules") });
+}
+export function useUpdateModule() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: ({ id, data }: { id: string; data: any }) => put<any>(`/modules/${id}`, data), onSuccess: () => qc.invalidateQueries({ queryKey: ["modules"] }) });
+}
+
+// ── Users ──────────────────────────────────────────────
+export function useUsers() {
+  return useQuery({ queryKey: ["users"], queryFn: () => get<any[]>("/users") });
+}
+export function useCreateUser() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (data: any) => post<any>("/users", data), onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }) });
+}
+export function useUpdateUser() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: ({ id, data }: { id: number; data: any }) => put<any>(`/users/${id}`, data), onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }) });
+}
+export function useDeleteUser() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (id: number) => del<any>(`/users/${id}`), onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }) });
+}

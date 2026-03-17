@@ -19,6 +19,8 @@ router.get("/users", requireAuth, requireRole("admin"), async (_req, res) => {
       name: usersTable.name,
       role: usersTable.role,
       isActive: usersTable.isActive,
+      salaryPercent: usersTable.salaryPercent,
+      phone: usersTable.phone,
       createdAt: usersTable.createdAt,
     }).from(usersTable);
     res.json(users);
@@ -28,13 +30,14 @@ router.get("/users", requireAuth, requireRole("admin"), async (_req, res) => {
 });
 
 router.post("/users", requireAuth, requireRole("admin"), async (req, res) => {
-  const { email, name, password, role } = req.body;
+  const { email, name, password, role, salaryPercent } = req.body;
   try {
     const [user] = await db.insert(usersTable).values({
       email,
       name,
       passwordHash: hashPassword(password),
       role: role || "manager",
+      salaryPercent: salaryPercent ? String(salaryPercent) : "10",
     }).returning();
     const { passwordHash: _, ...safeUser } = user;
     res.status(201).json(safeUser);
@@ -46,12 +49,15 @@ router.post("/users", requireAuth, requireRole("admin"), async (req, res) => {
 
 router.put("/users/:id", requireAuth, requireRole("admin"), async (req, res) => {
   const id = parseInt(req.params.id);
-  const { name, role, isActive } = req.body;
+  const { name, email, role, isActive, salaryPercent, password } = req.body;
   try {
     const updateData: Record<string, unknown> = {};
     if (name !== undefined) updateData.name = name;
+    if (email !== undefined) updateData.email = email;
     if (role !== undefined) updateData.role = role;
     if (isActive !== undefined) updateData.isActive = isActive;
+    if (salaryPercent !== undefined) updateData.salaryPercent = String(salaryPercent);
+    if (password) updateData.passwordHash = hashPassword(password);
     const [updated] = await db.update(usersTable).set(updateData).where(eq(usersTable.id, id)).returning();
     if (!updated) return res.status(404).json({ error: "Not found" });
     const { passwordHash: _, ...safeUser } = updated;

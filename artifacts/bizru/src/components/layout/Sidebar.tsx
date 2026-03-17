@@ -4,23 +4,28 @@ import {
   ShoppingCart, BarChart3, Settings, ShieldCheck, LogOut,
   Box, Wallet, ClipboardList, FileText, TrendingUp
 } from "lucide-react";
-import { useGetModules, useLogout, useGetMe } from "@workspace/api-client-react";
+import { useMe, useModules } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 export function Sidebar() {
   const [location, navigate] = useLocation();
-  const { data: modules } = useGetModules();
-  const { data: user } = useGetMe();
-  const logoutMutation = useLogout({
-    mutation: {
-      onSuccess: () => { localStorage.removeItem("auth_token"); navigate("/login"); },
-      onError: () => { localStorage.removeItem("auth_token"); navigate("/login"); }
-    }
-  });
+  const { data: modules } = useModules();
+  const { data: user, refetch: refetchMe } = useMe();
+
+  function handleLogout() {
+    const token = localStorage.getItem("auth_token");
+    fetch(import.meta.env.BASE_URL.replace(/\/$/, "") + "/api/auth/logout", {
+      method: "POST",
+      headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" }
+    }).finally(() => {
+      localStorage.removeItem("auth_token");
+      navigate("/login");
+    });
+  }
 
   const isEnabled = (id: string) => {
     if (!modules) return true;
-    const mod = modules.find(m => m.id === id);
+    const mod = (modules as any[]).find(m => m.id === id);
     return mod ? mod.isEnabled : false;
   };
 
@@ -77,7 +82,6 @@ export function Sidebar() {
       items: [
         { href: "/admin/users", icon: ShieldCheck, label: "Пользователи" },
         { href: "/admin/modules", icon: Settings, label: "Модули" },
-        { href: "/admin/settings", icon: Settings, label: "Настройки" },
       ]
     }
   ];
@@ -94,7 +98,7 @@ export function Sidebar() {
       <nav className="flex-1 px-4 pb-6 space-y-5">
         {navGroups.map((group, idx) => {
           if (group.moduleId && !isEnabled(group.moduleId)) return null;
-          if (group.adminOnly && user?.role !== "admin") return null;
+          if ((group as any).adminOnly && (user as any)?.role !== "admin") return null;
           return (
             <div key={idx}>
               <h4 className="text-xs font-semibold text-sidebar-foreground/50 uppercase tracking-wider mb-2 px-2">
@@ -129,15 +133,15 @@ export function Sidebar() {
       <div className="p-4 border-t border-sidebar-border bg-sidebar-accent/30 mt-auto">
         <div className="flex items-center gap-3 mb-3 px-2">
           <div className="w-9 h-9 rounded-full bg-primary/20 flex items-center justify-center text-primary font-bold">
-            {user?.name?.charAt(0) || "U"}
+            {(user as any)?.name?.charAt(0) || "U"}
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium text-sidebar-foreground truncate">{user?.name}</p>
-            <p className="text-xs text-sidebar-foreground/50">{user?.role === "admin" ? "Администратор" : "Менеджер"}</p>
+            <p className="text-sm font-medium text-sidebar-foreground truncate">{(user as any)?.name}</p>
+            <p className="text-xs text-sidebar-foreground/50">{(user as any)?.role === "admin" ? "Администратор" : "Менеджер"}</p>
           </div>
         </div>
         <button
-          onClick={() => logoutMutation.mutate()}
+          onClick={handleLogout}
           className="w-full flex items-center gap-2 px-3 py-2 text-sm font-medium text-sidebar-foreground/70 hover:text-destructive hover:bg-destructive/10 rounded-lg transition-colors"
         >
           <LogOut size={16} />

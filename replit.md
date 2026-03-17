@@ -1,77 +1,89 @@
-# Business Platform (Business.ru Clone)
+# АвтоЗапчасти — ERP/CRM платформа
 
 ## Overview
 
-A full-featured Russian-language business automation platform similar to Business.ru. Features a modular architecture where each module can be enabled/disabled from the admin panel.
+Полнофункциональная российская платформа автоматизации бизнеса (магазин автозапчастей). Включает полный ERP-функционал: заказы, склад, финансы, CRM, заказы поставщикам, отчёты, расчёт зарплаты, ролевой доступ.
 
 ## Stack
 
-- **Monorepo tool**: pnpm workspaces
-- **Node.js version**: 24
-- **Package manager**: pnpm
-- **TypeScript version**: 5.9
-- **API framework**: Express 5
-- **Database**: PostgreSQL + Drizzle ORM
-- **Validation**: Zod (`zod/v4`), `drizzle-zod`
-- **API codegen**: Orval (from OpenAPI spec)
-- **Frontend**: React + Vite + Tailwind CSS + shadcn/ui
-- **Charts**: Recharts
+- **Monorepo**: pnpm workspaces
+- **Node.js**: 24, **TypeScript**: 5.9
+- **Backend**: Express 5, PostgreSQL + Drizzle ORM
+- **Frontend**: React 19 + Vite 7 + Tailwind CSS + shadcn/ui
+- **State**: TanStack Query v5 (React Query)
 - **Routing**: Wouter
-- **Auth**: Token-based (localStorage + Authorization header)
+- **Auth**: Token-based (localStorage `auth_token` → `Authorization: Bearer session_<userId>`)
 
 ## Structure
 
-```text
-artifacts-monorepo/
+```
 ├── artifacts/
-│   ├── api-server/         # Express API server (all backend routes)
+│   ├── api-server/         # Express API (all backend routes)
 │   └── bizru/              # React + Vite frontend
 ├── lib/
-│   ├── api-spec/           # OpenAPI spec + Orval codegen config
-│   ├── api-client-react/   # Generated React Query hooks
-│   ├── api-zod/            # Generated Zod schemas from OpenAPI
+│   ├── api-client-react/   # Old generated hooks (only used for login)
+│   ├── api-zod/            # Generated Zod schemas
 │   └── db/                 # Drizzle ORM schema + DB connection
-└── scripts/                # Utility scripts
 ```
-
-## Modules
-
-All modules can be toggled from **Admin > Modules** page:
-
-1. **CRM** - Clients, Deals (Kanban), Tasks management
-2. **Склад (Warehouse)** - Products inventory, Stock movements, Suppliers
-3. **Касса (POS)** - Point of Sale, Sales history, New sale with cart
-4. **Отчеты (Reports)** - Sales summary, Top products, Inventory status with charts
-5. **Администрирование (Admin)** - User management, Module toggles
 
 ## Authentication
 
-- Session token stored in `localStorage` as `auth_token`
-- Token format: `session_<userId>`
-- Default credentials: `admin@business.ru` / `admin123`
-- Password hash: SHA-256 with `bizru_salt`
+- Token stored in `localStorage` as `auth_token`, format: `session_<userId>`
+- `Authorization: Bearer session_<userId>` header on every API request
+- Middleware in `artifacts/api-server/src/app.ts` parses token → sets `req.session = { userId }`
+- Credentials: `admin@business.ru` / `admin123`, `manager@business.ru` / `manager123`
 
-## Database Schema
+## Frontend API Client
 
-- `users` - User accounts with roles (admin, manager, cashier, warehouse)
-- `modules` - Module enable/disable state
-- `clients` - CRM clients
-- `deals` - CRM deals with status pipeline
-- `tasks` - CRM tasks
-- `suppliers` - Product suppliers
-- `products` - Product catalog with stock tracking
-- `stock_movements` - Inventory movement history
-- `sales` - POS sales with JSON items array
-- `notifications` - User notifications
+**New custom hooks** in `artifacts/bizru/src/lib/api.ts`:
+- Sends auth token from localStorage automatically
+- Uses `BASE_URL + "/api"` prefix (Vite path-based routing)
+- All pages use hooks from this file: `useOrders`, `useClients`, `useProducts`, `useFinance`, `useMe`, etc.
 
-## API Routes
+## Frontend Pages & Routes
 
-- `GET/POST /api/auth/*` - Authentication
-- `GET/PUT /api/modules*` - Module management
-- `GET/POST/PUT/DELETE /api/users*` - User management
-- `GET/POST/PUT/DELETE /api/crm/*` - CRM (clients, deals, tasks)
-- `GET/POST/PUT/DELETE /api/warehouse/*` - Warehouse (products, movements, suppliers)
-- `GET/POST /api/pos/*` - POS (sales)
-- `GET /api/reports/*` - Reports
-- `GET /api/dashboard/stats` - Dashboard statistics
-- `GET/PUT /api/notifications*` - Notifications
+| Route | Page | Description |
+|-------|------|-------------|
+| `/` | Dashboard | Сводка: выручка, заказы, остатки |
+| `/orders` | Orders list | Заказы покупателей с фильтрами |
+| `/orders/:id` | Order detail | Полный заказ: позиции, реализации, оплаты |
+| `/clients` | Clients | CRM: клиенты, телефоны, авто |
+| `/suppliers` | Suppliers | Поставщики |
+| `/finance` | Finance | Счета, платежи, движения денег |
+| `/warehouse/products` | Products | Товары с остатками |
+| `/warehouse/stock` | Stock | Остатки по складам |
+| `/warehouse/receipts` | Receipts | Приходы на склад |
+| `/warehouse/movements` | Movements | Движения товаров |
+| `/supplier-orders` | Supplier Orders | Заказы поставщикам |
+| `/reports` | Reports | P&L, топ-товары |
+| `/reports/salary` | Salary | Расчёт зарплаты менеджеров |
+| `/admin/users` | Users | Управление пользователями |
+| `/admin/modules` | Modules | Включение/отключение модулей |
+
+## Backend API Routes (all under /api)
+
+- `POST /auth/login`, `GET /auth/me`, `POST /auth/logout`
+- `GET/POST /orders`, `GET/PUT /orders/:id`, `POST /orders/:id/realize`, `POST /orders/:id/return`, `POST /orders/:id/payments`
+- `GET/POST/PUT/DELETE /clients`, `GET/POST/PUT/DELETE /suppliers`
+- `GET/POST/PUT/DELETE /warehouse/products`, `GET /warehouse/stock`, `GET/POST /warehouse/receipts`, `GET /warehouse/movements`
+- `GET/POST/PUT/DELETE /finance/accounts`, `GET /finance/transactions`
+- `GET/POST/PUT /supplier-orders`
+- `GET /reports/dashboard`, `GET /reports/pnl`, `GET /reports/salary`, `GET /reports/top-products`, `GET /reports/stock`
+- `GET/PUT /modules`, `GET/POST/PUT/DELETE /admin/users`
+
+## Database Schema (29 tables)
+
+Key tables: `users`, `clients`, `suppliers`, `orders`, `order_items`, `order_realizations`, `realization_items`, `payments`, `products`, `stock_levels`, `warehouse_receipts`, `receipt_items`, `warehouse_movements`, `finance_accounts`, `finance_transactions`, `supplier_orders`, `supplier_order_items`, `modules`, `organizations`, `warehouses`
+
+## Roles
+
+- `admin` — полный доступ, управление пользователями и модулями
+- `manager` — работа с заказами, клиентами, складом; без удаления записей
+
+## Demo Data
+
+- 6 товаров с остатками на складе
+- 3 клиента (ООО Автопарк, ИП Сидоров, ООО МегаТрейд)
+- 2 поставщика (ООО АвтоКомплект, ЗАО ЗапчастьСнаб)
+- Финансовые счета (Основной, Касса, Сбербанк)
+- Все модули включены по умолчанию
