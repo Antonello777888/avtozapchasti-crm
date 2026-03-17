@@ -135,10 +135,12 @@ export default function ReceiptsPage() {
                           <Send size={12} /> Провести
                         </button>
                       )}
-                      <button onClick={() => setDeleteTarget({ id: r.id, name: `Приход №${r.number}` })}
-                        className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded transition-colors opacity-0 group-hover:opacity-100">
-                        <Trash2 size={14} />
-                      </button>
+                      {isAdmin && (
+                        <button onClick={() => setDeleteTarget({ id: r.id, name: `Приход №${r.number}` })}
+                          className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded transition-colors opacity-0 group-hover:opacity-100">
+                          <Trash2 size={14} />
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -232,7 +234,7 @@ export default function ReceiptsPage() {
           </div>
         </div>
       )}
-      {deleteTarget && (isAdmin ? (
+      {deleteTarget && isAdmin && (
         <DeleteConfirmModal
           entityType="receipt"
           entityId={deleteTarget.id}
@@ -241,14 +243,7 @@ export default function ReceiptsPage() {
           onClose={() => setDeleteTarget(null)}
           onDelete={handleConfirmDelete}
         />
-      ) : (
-        <RequestDeleteModal
-          entityType="receipt"
-          entityId={deleteTarget.id}
-          entityDescription={deleteTarget.name}
-          onClose={() => setDeleteTarget(null)}
-        />
-      ))}
+      )}
     </div>
   );
 }

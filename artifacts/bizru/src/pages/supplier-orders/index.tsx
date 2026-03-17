@@ -114,10 +114,12 @@ export default function SupplierOrdersPage() {
                           ))}
                         </div>
                       </div>
-                      <button onClick={() => setDeleteTarget({ id: order.id, name: `Заказ №${order.number}` })}
-                        className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded transition-colors opacity-0 group-hover:opacity-100">
-                        <Trash2 size={14} />
-                      </button>
+                      {isAdmin && (
+                        <button onClick={() => setDeleteTarget({ id: order.id, name: `Заказ №${order.number}` })}
+                          className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded transition-colors opacity-0 group-hover:opacity-100">
+                          <Trash2 size={14} />
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -126,7 +128,7 @@ export default function SupplierOrdersPage() {
           </tbody>
         </table>
       </div>
-      {deleteTarget && (isAdmin ? (
+      {deleteTarget && isAdmin && (
         <DeleteConfirmModal
           entityType="supplier_order"
           entityId={deleteTarget.id}
@@ -135,14 +137,7 @@ export default function SupplierOrdersPage() {
           onClose={() => setDeleteTarget(null)}
           onDelete={handleConfirmDelete}
         />
-      ) : (
-        <RequestDeleteModal
-          entityType="supplier_order"
-          entityId={deleteTarget.id}
-          entityDescription={deleteTarget.name}
-          onClose={() => setDeleteTarget(null)}
-        />
-      ))}
+      )}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
-import { useProducts, useCreateProduct, useUpdateProduct, useDeleteProduct, useUnits, useMe, useBulkDeleteProducts, downloadProductTemplate, exportProducts, importProducts } from "@/lib/api";
-import { Plus, Search, Edit2, Trash2, Package, CheckSquare, Square, X, Download, Upload, FileDown } from "lucide-react";
+import { useProducts, useCreateProduct, useUpdateProduct, useDeleteProduct, useUnits, useWarehouses, useMe, useBulkDeleteProducts, downloadProductTemplate, exportProducts, importProducts } from "@/lib/api";
+import { Plus, Search, Edit2, Trash2, Package, CheckSquare, Square, X, Download, Upload, FileDown, Warehouse } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
 import { RequestDeleteModal } from "@/components/RequestDeleteModal";
@@ -13,6 +13,7 @@ export default function ProductsPage() {
   const [editProduct, setEditProduct] = useState<any>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
   const [form, setForm] = useState({ article: "", brand: "", name: "", unitId: "", description: "", retailPrice: "", costPrice: "" });
+  const [receiveWh, setReceiveWh] = useState({ enabled: false, warehouseId: "", quantity: "", costPrice: "" });
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [bulkDeleteConfirm, setBulkDeleteConfirm] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -24,6 +25,8 @@ export default function ProductsPage() {
   const isAdmin = (user as any)?.role === "admin";
   const { data, isLoading, refetch } = useProducts({ search: search || undefined });
   const { data: units } = useUnits();
+  const { data: warehousesData } = useWarehouses();
+  const warehouses: any[] = Array.isArray(warehousesData) ? warehousesData : (warehousesData?.data ?? []);
   const createMut = useCreateProduct();
   const updateMut = useUpdateProduct();
   const deleteMut = useDeleteProduct();
@@ -46,6 +49,7 @@ export default function ProductsPage() {
 
   function openCreate() {
     setForm({ article: "", brand: "", name: "", unitId: (units?.[0]?.id || ""), description: "", retailPrice: "", costPrice: "" });
+    setReceiveWh({ enabled: false, warehouseId: String(warehouses[0]?.id || ""), quantity: "", costPrice: "" });
     setModal("create");
   }
   function openEdit(p: any) {
@@ -56,9 +60,20 @@ export default function ProductsPage() {
 
   async function handleSubmit() {
     try {
-      const d = { ...form, unitId: form.unitId ? parseInt(form.unitId) : null };
-      if (modal === "create") { await createMut.mutateAsync(d); toast({ title: "Товар добавлен" }); }
-      else { await updateMut.mutateAsync({ id: editProduct.id, data: d }); toast({ title: "Товар обновлён" }); }
+      const d: any = { ...form, unitId: form.unitId ? parseInt(form.unitId) : null };
+      if (modal === "create") {
+        if (receiveWh.enabled && receiveWh.warehouseId && receiveWh.quantity) {
+          d.receiveToWarehouse = true;
+          d.receiveWarehouseId = parseInt(receiveWh.warehouseId);
+          d.receiveQuantity = parseFloat(receiveWh.quantity);
+          if (receiveWh.costPrice) d.receiveCostPrice = parseFloat(receiveWh.costPrice);
+        }
+        await createMut.mutateAsync(d);
+        toast({ title: "Товар добавлен" + (receiveWh.enabled && receiveWh.quantity ? ` и оприходован (${receiveWh.quantity} шт)` : "") });
+      } else {
+        await updateMut.mutateAsync({ id: editProduct.id, data: d });
+        toast({ title: "Товар обновлён" });
+      }
       refetch(); setModal("none");
     } catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
   }
@@ -204,7 +219,7 @@ export default function ProductsPage() {
                   <td className="px-4 py-3">
                     <div className="flex gap-1.5 justify-end">
                       <button onClick={() => openEdit(p)} className="p-1.5 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-lg"><Edit2 size={14} /></button>
-                      <button onClick={() => setDeleteTarget({ id: p.id, name: p.name })} className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg"><Trash2 size={14} /></button>
+                      {isAdmin && <button onClick={() => setDeleteTarget({ id: p.id, name: p.name })} className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg"><Trash2 size={14} /></button>}
                     </div>
                   </td>
                 </tr>
@@ -258,6 +273,40 @@ export default function ProductsPage() {
               </div>
               <div><label className="block text-sm font-medium mb-1">Описание</label>
                 <textarea className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background resize-none" rows={2} value={form.description} onChange={e => setForm(p => ({ ...p, description: e.target.value }))} /></div>
+
+              {modal === "create" && (
+                <div className="border border-border rounded-xl overflow-hidden">
+                  <button type="button" onClick={() => setReceiveWh(p => ({ ...p, enabled: !p.enabled, warehouseId: p.warehouseId || String(warehouses[0]?.id || "") }))}
+                    className="w-full flex items-center gap-3 px-4 py-3 bg-muted/50 hover:bg-muted/80 text-sm font-medium transition-colors">
+                    <div className={`w-4 h-4 rounded border-2 flex items-center justify-center flex-shrink-0 ${receiveWh.enabled ? "bg-primary border-primary" : "border-border"}`}>
+                      {receiveWh.enabled && <svg className="w-3 h-3 text-primary-foreground" fill="none" viewBox="0 0 12 12"><path d="M2 6l3 3 5-5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>}
+                    </div>
+                    <Warehouse size={14} className="text-muted-foreground" />
+                    Оприходовать на склад
+                  </button>
+                  {receiveWh.enabled && (
+                    <div className="p-4 space-y-3 border-t border-border bg-background">
+                      <div>
+                        <label className="block text-xs font-medium mb-1 text-muted-foreground">Склад</label>
+                        <select className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background" value={receiveWh.warehouseId} onChange={e => setReceiveWh(p => ({ ...p, warehouseId: e.target.value }))}>
+                          <option value="">— Выберите склад —</option>
+                          {warehouses.map((w: any) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                        </select>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-medium mb-1 text-muted-foreground">Количество *</label>
+                          <input type="number" min="0" step="0.01" className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background" value={receiveWh.quantity} onChange={e => setReceiveWh(p => ({ ...p, quantity: e.target.value }))} placeholder="0" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium mb-1 text-muted-foreground">Себестоимость</label>
+                          <input type="number" min="0" step="0.01" className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background" value={receiveWh.costPrice} onChange={e => setReceiveWh(p => ({ ...p, costPrice: e.target.value }))} placeholder="0.00" />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
             <div className="px-6 py-4 border-t border-border flex justify-end gap-3">
               <button onClick={() => setModal("none")} className="px-4 py-2 text-sm border border-border rounded-lg hover:bg-muted">Отмена</button>
@@ -269,7 +318,7 @@ export default function ProductsPage() {
           </div>
         </div>
       )}
-      {deleteTarget && (isAdmin ? (
+      {deleteTarget && isAdmin && (
         <DeleteConfirmModal
           entityType="product"
           entityId={deleteTarget.id}
@@ -278,14 +327,7 @@ export default function ProductsPage() {
           onClose={() => setDeleteTarget(null)}
           onDelete={handleConfirmDelete}
         />
-      ) : (
-        <RequestDeleteModal
-          entityType="product"
-          entityId={deleteTarget.id}
-          entityDescription={deleteTarget.name}
-          onClose={() => setDeleteTarget(null)}
-        />
-      ))}
+      )}
     </div>
   );
 }

@@ -357,13 +357,15 @@ export default function OrdersPage() {
                     <Link href={`/orders/${order.id}`} className="text-muted-foreground hover:text-primary transition-colors text-xs font-medium">
                       →
                     </Link>
-                    <button
-                      onClick={() => isAdmin ? openDeleteModal(order) : setRequestDeleteOrder({ id: order.id, number: order.number })}
-                      className="text-muted-foreground hover:text-destructive transition-colors opacity-0 group-hover:opacity-100"
-                      title={isAdmin ? "Удалить заказ" : "Запросить удаление"}
-                    >
-                      <Trash2 size={14} />
-                    </button>
+                    {isAdmin && (
+                      <button
+                        onClick={() => openDeleteModal(order)}
+                        className="text-muted-foreground hover:text-destructive transition-colors opacity-0 group-hover:opacity-100"
+                        title="Удалить заказ"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
                   </div>
                 </td>
               </tr>

@@ -219,9 +219,11 @@ export default function ClientsPage() {
                       <button onClick={() => openEdit(c)} className="p-1.5 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-lg transition-colors">
                         <Edit2 size={14} />
                       </button>
-                      <button onClick={() => setDeleteTarget({ id: c.id, name: c.name })} className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg transition-colors">
-                        <Trash2 size={14} />
-                      </button>
+                      {isAdmin && (
+                        <button onClick={() => setDeleteTarget({ id: c.id, name: c.name })} className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg transition-colors">
+                          <Trash2 size={14} />
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -338,7 +340,7 @@ export default function ClientsPage() {
           </div>
         </div>
       )}
-      {deleteTarget && (isAdmin ? (
+      {deleteTarget && isAdmin && (
         <DeleteConfirmModal
           entityType="client"
           entityId={deleteTarget.id}
@@ -347,14 +349,7 @@ export default function ClientsPage() {
           onClose={() => setDeleteTarget(null)}
           onDelete={handleConfirmDelete}
         />
-      ) : (
-        <RequestDeleteModal
-          entityType="client"
-          entityId={deleteTarget.id}
-          entityDescription={deleteTarget.name}
-          onClose={() => setDeleteTarget(null)}
-        />
-      ))}
+      )}
     </div>
   );
 }

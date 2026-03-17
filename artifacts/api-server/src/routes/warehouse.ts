@@ -116,7 +116,7 @@ router.get("/products", requireAuth, async (req, res) => {
 
 router.post("/products", requireAuth, async (req, res) => {
   const user = (req as any).currentUser;
-  const { article, brand, name, unitId, description, retailPrice, costPrice, imageUrl } = req.body;
+  const { article, brand, name, unitId, description, retailPrice, costPrice, imageUrl, receiveToWarehouse, receiveWarehouseId, receiveQuantity, receiveCostPrice } = req.body;
   try {
     const [product] = await db.insert(productsTable).values({
       article, brand, name, unitId, description,
@@ -124,6 +124,35 @@ router.post("/products", requireAuth, async (req, res) => {
       costPrice: costPrice ? String(costPrice) : null,
       imageUrl, createdBy: user.id,
     }).returning();
+
+    if (receiveToWarehouse && receiveWarehouseId && receiveQuantity > 0) {
+      const qty = Number(receiveQuantity);
+      const costP = receiveCostPrice ? String(receiveCostPrice) : null;
+      const [level] = await db.select().from(stockLevelsTable)
+        .where(and(eq(stockLevelsTable.productId, product.id), eq(stockLevelsTable.warehouseId, receiveWarehouseId)));
+      if (level) {
+        const after = Number(level.quantity) + qty;
+        await db.update(stockLevelsTable).set({ quantity: String(after) })
+          .where(and(eq(stockLevelsTable.productId, product.id), eq(stockLevelsTable.warehouseId, receiveWarehouseId)));
+        await db.insert(stockMovementsTable).values({
+          productId: product.id, warehouseId: receiveWarehouseId, type: "receipt",
+          quantity: String(qty), quantityBefore: level.quantity, quantityAfter: String(after),
+          documentType: "product_create", notes: `Начальный приход товара "${name}"`, createdBy: user.id,
+        });
+      } else {
+        await db.insert(stockLevelsTable).values({ productId: product.id, warehouseId: receiveWarehouseId, quantity: String(qty), reserved: "0" });
+        await db.insert(stockMovementsTable).values({
+          productId: product.id, warehouseId: receiveWarehouseId, type: "receipt",
+          quantity: String(qty), quantityBefore: "0", quantityAfter: String(qty),
+          documentType: "product_create", notes: `Начальный приход товара "${name}"`, createdBy: user.id,
+        });
+      }
+      if (costP) {
+        await db.update(productsTable).set({ costPrice: costP }).where(eq(productsTable.id, product.id));
+        product.costPrice = costP;
+      }
+    }
+
     res.status(201).json(product);
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
@@ -478,6 +507,21 @@ router.get("/movements", requireAuth, async (req, res) => {
       data: movements.map(r => ({ ...r.movement, productName: r.productName, productArticle: r.productArticle, warehouseName: r.warehouseName })),
       total: Number(total.count), page: pageNum, limit: limitNum,
     });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+router.delete("/movements/all", requireAuth, requireRole("admin"), async (req, res) => {
+  try {
+    const result = await db.delete(stockMovementsTable);
+    res.json({ success: true });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+router.delete("/movements/:id", requireAuth, requireRole("admin"), async (req, res) => {
+  const id = parseInt(req.params.id);
+  try {
+    await db.delete(stockMovementsTable).where(eq(stockMovementsTable.id, id));
+    res.json({ success: true });
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 

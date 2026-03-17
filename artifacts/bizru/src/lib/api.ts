@@ -241,6 +241,14 @@ export function usePostReceipt() {
 export function useMovements(params?: Record<string, any>) {
   return useQuery({ queryKey: ["movements", params], queryFn: () => get<any>("/movements", params) });
 }
+export function useDeleteMovement() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (id: number) => del<any>(`/movements/${id}`), onSuccess: () => qc.invalidateQueries({ queryKey: ["movements"] }) });
+}
+export function useClearMovements() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: () => del<any>("/movements/all"), onSuccess: () => qc.invalidateQueries({ queryKey: ["movements"] }) });
+}
 
 // ── Finance ──────────────────────────────────────────────
 export function useFinanceAccounts() {
