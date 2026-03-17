@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiGet, apiPost, useDeleteWriteoff } from "@/lib/api";
 import { Plus, Trash2, Search, Package, Minus } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
 
 function useWriteoffs(page: number) {
   return useQuery({ queryKey: ["writeoffs", page], queryFn: () => apiGet("/writeoffs", {page, limit:30}) });
@@ -36,6 +37,7 @@ function formatDate(d: string) {
 export default function WriteoffsPage() {
   const [page] = useState(1);
   const [modal, setModal] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
   const [warehouseId, setWarehouseId] = useState("");
   const [reason, setReason] = useState("");
   const [items, setItems] = useState<any[]>([]);
@@ -60,10 +62,14 @@ export default function WriteoffsPage() {
   function removeItem(idx: number) { setItems(prev => prev.filter((_, i) => i !== idx)); }
   function setQty(idx: number, v: number) { setItems(prev => prev.map((it, i) => i === idx ? { ...it, quantity: v } : it)); }
 
-  async function handleDelete(id: number) {
-    if (!confirm("Удалить запись о списании? Она переместится в корзину.")) return;
-    try { await deleteMut.mutateAsync(id); refetch(); toast({ title: "Списание удалено и перемещено в корзину" }); }
-    catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
+  async function handleConfirmDelete(_cascade: boolean) {
+    if (!deleteTarget) return;
+    try {
+      await deleteMut.mutateAsync({ id: deleteTarget.id });
+      refetch();
+      toast({ title: "Списание удалено и перемещено в корзину" });
+      setDeleteTarget(null);
+    } catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
   }
 
   async function handleSubmit() {
@@ -120,7 +126,7 @@ export default function WriteoffsPage() {
                   <td className="px-4 py-3 text-right font-semibold text-red-600">−{m.quantity}</td>
                   <td className="px-4 py-3 text-muted-foreground">{m.notes || "—"}</td>
                   <td className="px-4 py-3">
-                    <button onClick={() => handleDelete(m.id)}
+                    <button onClick={() => setDeleteTarget({ id: m.id, name: m.productName || `Списание #${m.id}` })}
                       className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded transition-colors opacity-0 group-hover:opacity-100">
                       <Trash2 size={14} />
                     </button>
@@ -221,6 +227,14 @@ export default function WriteoffsPage() {
           </div>
         </div>
       )}
+      <DeleteConfirmModal
+        entityType="writeoff"
+        entityId={deleteTarget?.id ?? null}
+        entityName={deleteTarget?.name ?? ""}
+        isDeleting={deleteMut.isPending}
+        onClose={() => setDeleteTarget(null)}
+        onDelete={handleConfirmDelete}
+      />
     </div>
   );
 }

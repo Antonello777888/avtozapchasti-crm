@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useReceipts, useCreateReceipt, usePostReceipt, useSuppliers, useWarehouses, useProducts, useDeleteReceipt } from "@/lib/api";
 import { Plus, Send, Search, FileText, Trash2 } from "lucide-react";
+import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
 import { useToast } from "@/hooks/use-toast";
@@ -24,6 +25,7 @@ export default function ReceiptsPage() {
   const { toast } = useToast();
 
   const [modal, setModal] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
   const [form, setForm] = useState({ supplierId: "", warehouseId: "", comment: "" });
   const [items, setItems] = useState<any[]>([{ nameSnapshot: "", articleSnapshot: "", productId: null, quantity: "1", costPrice: "0" }]);
 
@@ -60,10 +62,14 @@ export default function ReceiptsPage() {
     } catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
   }
 
-  async function handleDelete(id: number) {
-    if (!confirm("Удалить приходную накладную? Она переместится в корзину.")) return;
-    try { await deleteMut.mutateAsync(id); refetch(); toast({ title: "Приход удалён и перемещён в корзину" }); }
-    catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
+  async function handleConfirmDelete(_cascade: boolean) {
+    if (!deleteTarget) return;
+    try {
+      await deleteMut.mutateAsync({ id: deleteTarget.id });
+      refetch();
+      toast({ title: "Приход удалён и перемещён в корзину" });
+      setDeleteTarget(null);
+    } catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
   }
 
   const total = items.reduce((s, i) => s + Number(i.quantity) * Number(i.costPrice), 0);
@@ -119,7 +125,7 @@ export default function ReceiptsPage() {
                           <Send size={12} /> Провести
                         </button>
                       )}
-                      <button onClick={() => handleDelete(r.id)}
+                      <button onClick={() => setDeleteTarget({ id: r.id, name: `Приход №${r.number}` })}
                         className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded transition-colors opacity-0 group-hover:opacity-100">
                         <Trash2 size={14} />
                       </button>
@@ -216,6 +222,14 @@ export default function ReceiptsPage() {
           </div>
         </div>
       )}
+      <DeleteConfirmModal
+        entityType="receipt"
+        entityId={deleteTarget?.id ?? null}
+        entityName={deleteTarget?.name ?? ""}
+        isDeleting={deleteMut.isPending}
+        onClose={() => setDeleteTarget(null)}
+        onDelete={handleConfirmDelete}
+      />
     </div>
   );
 }

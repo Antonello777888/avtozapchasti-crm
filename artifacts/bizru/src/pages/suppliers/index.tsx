@@ -2,11 +2,13 @@ import { useState } from "react";
 import { useSuppliers, useCreateSupplier, useUpdateSupplier, useDeleteSupplier } from "@/lib/api";
 import { Plus, Search, Phone, Mail, Edit2, Trash2, Truck, Globe } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
 
 export default function SuppliersPage() {
   const [search, setSearch] = useState("");
   const [modal, setModal] = useState<"none" | "create" | "edit">("none");
   const [editSupplier, setEditSupplier] = useState<any>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
   const [form, setForm] = useState({ name: "", contactPerson: "", phone: "", email: "", website: "", inn: "", address: "", terms: "", deliveryDays: "" });
   const { toast } = useToast();
 
@@ -30,10 +32,14 @@ export default function SuppliersPage() {
     } catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
   }
 
-  async function handleDelete(id: number) {
-    if (!confirm("Удалить поставщика?")) return;
-    try { await deleteMut.mutateAsync(id); refetch(); toast({ title: "Поставщик удалён" }); }
-    catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
+  async function handleConfirmDelete(cascade: boolean) {
+    if (!deleteTarget) return;
+    try {
+      await deleteMut.mutateAsync({ id: deleteTarget.id, cascade });
+      refetch();
+      toast({ title: "Поставщик удалён" });
+      setDeleteTarget(null);
+    } catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
   }
 
   return (
@@ -83,7 +89,7 @@ export default function SuppliersPage() {
                   <td className="px-4 py-3">
                     <div className="flex gap-1.5 justify-end">
                       <button onClick={() => openEdit(s)} className="p-1.5 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-lg"><Edit2 size={14} /></button>
-                      <button onClick={() => handleDelete(s.id)} className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg"><Trash2 size={14} /></button>
+                      <button onClick={() => setDeleteTarget({ id: s.id, name: s.name })} className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg"><Trash2 size={14} /></button>
                     </div>
                   </td>
                 </tr>
@@ -127,6 +133,14 @@ export default function SuppliersPage() {
           </div>
         </div>
       )}
+      <DeleteConfirmModal
+        entityType="supplier"
+        entityId={deleteTarget?.id ?? null}
+        entityName={deleteTarget?.name ?? ""}
+        isDeleting={deleteMut.isPending}
+        onClose={() => setDeleteTarget(null)}
+        onDelete={handleConfirmDelete}
+      />
     </div>
   );
 }

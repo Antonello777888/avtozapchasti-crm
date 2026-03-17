@@ -4,6 +4,7 @@ import { ClipboardList, ChevronDown, Trash2 } from "lucide-react";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
 import { useToast } from "@/hooks/use-toast";
+import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
 
 const STATUS_LABELS: Record<string, { label: string; color: string }> = {
   draft: { label: "Черновик", color: "bg-gray-100 text-gray-600" },
@@ -22,11 +23,16 @@ export default function SupplierOrdersPage() {
   const updateMut = useUpdateSupplierOrder();
   const deleteMut = useDeleteSupplierOrder();
   const { toast } = useToast();
+  const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
 
-  async function handleDelete(id: number) {
-    if (!confirm("Удалить заказ поставщику? Он переместится в корзину.")) return;
-    try { await deleteMut.mutateAsync(id); refetch(); toast({ title: "Заказ удалён и перемещён в корзину" }); }
-    catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
+  async function handleConfirmDelete(_cascade: boolean) {
+    if (!deleteTarget) return;
+    try {
+      await deleteMut.mutateAsync({ id: deleteTarget.id });
+      refetch();
+      toast({ title: "Заказ удалён и перемещён в корзину" });
+      setDeleteTarget(null);
+    } catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
   }
 
   const orders = data?.data ?? [];
@@ -100,7 +106,7 @@ export default function SupplierOrdersPage() {
                           ))}
                         </div>
                       </div>
-                      <button onClick={() => handleDelete(order.id)}
+                      <button onClick={() => setDeleteTarget({ id: order.id, name: `Заказ №${order.number}` })}
                         className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded transition-colors opacity-0 group-hover:opacity-100">
                         <Trash2 size={14} />
                       </button>
@@ -112,6 +118,14 @@ export default function SupplierOrdersPage() {
           </tbody>
         </table>
       </div>
+      <DeleteConfirmModal
+        entityType="supplier_order"
+        entityId={deleteTarget?.id ?? null}
+        entityName={deleteTarget?.name ?? ""}
+        isDeleting={deleteMut.isPending}
+        onClose={() => setDeleteTarget(null)}
+        onDelete={handleConfirmDelete}
+      />
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useClients, useCreateClient, useUpdateClient, useDeleteClient } from "@/lib/api";
 import { Plus, Search, Phone, Mail, Car, Edit2, Trash2, User, Building2, AlertTriangle, Lock } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
 
 const TYPE_LABEL: Record<string, string> = { retail: "Розница", wholesale: "Опт", online: "Интернет" };
 const TYPE_COLOR: Record<string, string> = { retail: "bg-gray-100 text-gray-600", wholesale: "bg-blue-100 text-blue-700", online: "bg-purple-100 text-purple-700" };
@@ -12,6 +13,7 @@ export default function ClientsPage() {
   const [page] = useState(1);
   const [modal, setModal] = useState<"none" | "create" | "edit">("none");
   const [editClient, setEditClient] = useState<any>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
   const [form, setForm] = useState({ name: "", type: "retail", comment: "", noOrder: false, prepaymentOnly: false, phones: [{ phone: "", label: "Основной" }], emails: [] as any[] });
   const { toast } = useToast();
 
@@ -44,10 +46,14 @@ export default function ClientsPage() {
     } catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
   }
 
-  async function handleDelete(id: number) {
-    if (!confirm("Удалить клиента?")) return;
-    try { await deleteMut.mutateAsync(id); refetch(); toast({ title: "Клиент удалён" }); }
-    catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
+  async function handleConfirmDelete(cascade: boolean) {
+    if (!deleteTarget) return;
+    try {
+      await deleteMut.mutateAsync({ id: deleteTarget.id, cascade });
+      refetch();
+      toast({ title: "Клиент удалён" });
+      setDeleteTarget(null);
+    } catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
   }
 
   return (
@@ -110,7 +116,7 @@ export default function ClientsPage() {
                   <button onClick={() => openEdit(c)} className="p-1.5 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-lg transition-colors">
                     <Edit2 size={14} />
                   </button>
-                  <button onClick={() => handleDelete(c.id)} className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg transition-colors">
+                  <button onClick={() => setDeleteTarget({ id: c.id, name: c.name })} className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg transition-colors">
                     <Trash2 size={14} />
                   </button>
                 </div>
@@ -183,6 +189,14 @@ export default function ClientsPage() {
           </div>
         </div>
       )}
+      <DeleteConfirmModal
+        entityType="client"
+        entityId={deleteTarget?.id ?? null}
+        entityName={deleteTarget?.name ?? ""}
+        isDeleting={deleteMut.isPending}
+        onClose={() => setDeleteTarget(null)}
+        onDelete={handleConfirmDelete}
+      />
     </div>
   );
 }

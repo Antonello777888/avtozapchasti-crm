@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { suppliersTable, trashItemsTable } from "@workspace/db/schema";
+import { suppliersTable, trashItemsTable, supplierOrdersTable, receiptsTable } from "@workspace/db/schema";
 import { eq, ilike, sql, and, or, isNull } from "drizzle-orm";
 import { requireAuth } from "../middlewares/auth.js";
 
@@ -54,8 +54,20 @@ router.put("/suppliers/:id", requireAuth, async (req, res) => {
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 
+router.get("/suppliers/:id/linked-documents", requireAuth, async (req, res) => {
+  const id = parseInt(req.params.id);
+  try {
+    const supplierOrders = await db.select({ id: supplierOrdersTable.id, number: supplierOrdersTable.number, status: supplierOrdersTable.status, totalCost: supplierOrdersTable.totalCost, createdAt: supplierOrdersTable.createdAt })
+      .from(supplierOrdersTable).where(and(eq(supplierOrdersTable.supplierId, id), isNull(supplierOrdersTable.deletedAt)));
+    const receipts = await db.select({ id: receiptsTable.id, number: receiptsTable.number, status: receiptsTable.status, totalCost: receiptsTable.totalCost, createdAt: receiptsTable.createdAt })
+      .from(receiptsTable).where(and(eq(receiptsTable.supplierId, id), isNull(receiptsTable.deletedAt)));
+    res.json({ supplierOrders, receipts });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
 router.delete("/suppliers/:id", requireAuth, async (req, res) => {
   const user = (req as any).currentUser;
+  const cascade = req.query.cascade === "true";
   try {
     const id = parseInt(req.params.id);
     const [supplier] = await db.select().from(suppliersTable).where(eq(suppliersTable.id, id));
@@ -69,6 +81,12 @@ router.delete("/suppliers/:id", requireAuth, async (req, res) => {
         deletedBy: user?.id,
         expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
       });
+    }
+    if (cascade) {
+      await db.update(supplierOrdersTable).set({ deletedAt: new Date() })
+        .where(and(eq(supplierOrdersTable.supplierId, id), isNull(supplierOrdersTable.deletedAt)));
+      await db.update(receiptsTable).set({ deletedAt: new Date() })
+        .where(and(eq(receiptsTable.supplierId, id), isNull(receiptsTable.deletedAt)));
     }
     await db.update(suppliersTable).set({ deletedAt: new Date() }).where(eq(suppliersTable.id, id));
     res.json({ success: true });

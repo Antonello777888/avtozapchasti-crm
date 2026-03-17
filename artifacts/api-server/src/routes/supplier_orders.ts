@@ -92,6 +92,19 @@ router.put("/supplier-orders/:id/receive", requireAuth, async (req, res) => {
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 
+// ── Supplier order linked documents ──────────────────────────────────────────────
+router.get("/supplier-orders/:id/linked-documents", requireAuth, async (req, res) => {
+  const id = parseInt(req.params.id);
+  try {
+    const items = await db.select({
+      id: supplierOrderItemsTable.id, nameSnapshot: supplierOrderItemsTable.nameSnapshot,
+      articleSnapshot: supplierOrderItemsTable.articleSnapshot, quantity: supplierOrderItemsTable.quantity,
+      total: supplierOrderItemsTable.total,
+    }).from(supplierOrderItemsTable).where(eq(supplierOrderItemsTable.supplierOrderId, id));
+    res.json({ items });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
 // ── Delete supplier order ──────────────────────────────────────────────
 router.delete("/supplier-orders/:id", requireAuth, async (req, res) => {
   const user = (req as any).currentUser;

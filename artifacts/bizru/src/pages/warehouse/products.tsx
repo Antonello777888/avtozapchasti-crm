@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useProducts, useCreateProduct, useUpdateProduct, useDeleteProduct, useUnits } from "@/lib/api";
 import { Plus, Search, Edit2, Trash2, Package, AlertTriangle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
 
 const fmt = (n: any) => Number(n || 0).toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -9,6 +10,7 @@ export default function ProductsPage() {
   const [search, setSearch] = useState("");
   const [modal, setModal] = useState<"none" | "create" | "edit">("none");
   const [editProduct, setEditProduct] = useState<any>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
   const [form, setForm] = useState({ article: "", brand: "", name: "", unitId: "", description: "", retailPrice: "", costPrice: "" });
   const { toast } = useToast();
 
@@ -40,10 +42,14 @@ export default function ProductsPage() {
     } catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
   }
 
-  async function handleDelete(id: number) {
-    if (!confirm("Удалить товар?")) return;
-    try { await deleteMut.mutateAsync(id); refetch(); toast({ title: "Товар удалён" }); }
-    catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
+  async function handleConfirmDelete(cascade: boolean) {
+    if (!deleteTarget) return;
+    try {
+      await deleteMut.mutateAsync({ id: deleteTarget.id });
+      refetch();
+      toast({ title: "Товар удалён" });
+      setDeleteTarget(null);
+    } catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
   }
 
   return (
@@ -95,7 +101,7 @@ export default function ProductsPage() {
                 <td className="px-4 py-3">
                   <div className="flex gap-1.5 justify-end">
                     <button onClick={() => openEdit(p)} className="p-1.5 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-lg"><Edit2 size={14} /></button>
-                    <button onClick={() => handleDelete(p.id)} className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg"><Trash2 size={14} /></button>
+                    <button onClick={() => setDeleteTarget({ id: p.id, name: p.name })} className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg"><Trash2 size={14} /></button>
                   </div>
                 </td>
               </tr>
@@ -142,6 +148,14 @@ export default function ProductsPage() {
           </div>
         </div>
       )}
+      <DeleteConfirmModal
+        entityType="product"
+        entityId={deleteTarget?.id ?? null}
+        entityName={deleteTarget?.name ?? ""}
+        isDeleting={deleteMut.isPending}
+        onClose={() => setDeleteTarget(null)}
+        onDelete={handleConfirmDelete}
+      />
     </div>
   );
 }

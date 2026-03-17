@@ -158,6 +158,31 @@ router.put("/products/:id", requireAuth, async (req, res) => {
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 
+router.get("/products/:id/linked-documents", requireAuth, async (req, res) => {
+  const id = parseInt(req.params.id);
+  try {
+    const orderRows = await db.select({
+      orderId: customerOrdersTable.id, orderNumber: customerOrdersTable.number, orderStatus: customerOrdersTable.status,
+    }).from(customerOrderItemsTable)
+      .innerJoin(customerOrdersTable, eq(customerOrderItemsTable.orderId, customerOrdersTable.id))
+      .where(and(eq(customerOrderItemsTable.productId, id), isNull(customerOrdersTable.deletedAt)));
+    const seen = new Set<number>();
+    const orders = orderRows.filter(r => { if (seen.has(r.orderId)) return false; seen.add(r.orderId); return true; })
+      .map(r => ({ id: r.orderId, number: r.orderNumber, status: r.orderStatus }));
+
+    const receiptRows = await db.select({
+      receiptId: receiptsTable.id, receiptNumber: receiptsTable.number, receiptStatus: receiptsTable.status,
+    }).from(receiptItemsTable)
+      .innerJoin(receiptsTable, eq(receiptItemsTable.receiptId, receiptsTable.id))
+      .where(and(eq(receiptItemsTable.productId, id), isNull(receiptsTable.deletedAt)));
+    const seenR = new Set<number>();
+    const receipts = receiptRows.filter(r => { if (seenR.has(r.receiptId)) return false; seenR.add(r.receiptId); return true; })
+      .map(r => ({ id: r.receiptId, number: r.receiptNumber, status: r.receiptStatus }));
+
+    res.json({ orders, receipts });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
 router.delete("/products/:id", requireAuth, async (req, res) => {
   const user = (req as any).currentUser;
   try {
@@ -408,6 +433,20 @@ router.post("/writeoffs", requireAuth, async (req, res) => {
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 
+// ── Receipts linked documents ──────────────────────────────────────────────
+router.get("/receipts/:id/linked-documents", requireAuth, async (req, res) => {
+  const id = parseInt(req.params.id);
+  try {
+    const movements = await db.select({
+      id: stockMovementsTable.id, productId: stockMovementsTable.productId, quantity: stockMovementsTable.quantity,
+      productName: productsTable.name, productArticle: productsTable.article,
+    }).from(stockMovementsTable)
+      .leftJoin(productsTable, eq(stockMovementsTable.productId, productsTable.id))
+      .where(and(eq(stockMovementsTable.documentType, "receipt"), eq(stockMovementsTable.documentId, id)));
+    res.json({ movements });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
 // ── Delete receipt ──────────────────────────────────────────────
 router.delete("/receipts/:id", requireAuth, async (req, res) => {
   const user = (req as any).currentUser;
@@ -428,6 +467,10 @@ router.delete("/receipts/:id", requireAuth, async (req, res) => {
     await db.update(receiptsTable).set({ deletedAt: new Date() }).where(eq(receiptsTable.id, id));
     res.json({ success: true });
   } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+router.get("/writeoffs/:id/linked-documents", requireAuth, async (_req, res) => {
+  res.json({});
 });
 
 // ── Delete writeoff (stock movement) ──────────────────────────────────────────────

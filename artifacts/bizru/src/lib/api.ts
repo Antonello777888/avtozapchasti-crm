@@ -119,7 +119,7 @@ export function useUpdateClient() {
 }
 export function useDeleteClient() {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: (id: number) => del<any>(`/clients/${id}`), onSuccess: () => qc.invalidateQueries({ queryKey: ["clients"] }) });
+  return useMutation({ mutationFn: ({ id, cascade }: { id: number; cascade?: boolean }) => del<any>(`/clients/${id}${cascade ? "?cascade=true" : ""}`), onSuccess: () => qc.invalidateQueries({ queryKey: ["clients"] }) });
 }
 
 // ── Suppliers ──────────────────────────────────────────────
@@ -136,7 +136,7 @@ export function useUpdateSupplier() {
 }
 export function useDeleteSupplier() {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: (id: number) => del<any>(`/suppliers/${id}`), onSuccess: () => qc.invalidateQueries({ queryKey: ["suppliers"] }) });
+  return useMutation({ mutationFn: ({ id, cascade }: { id: number; cascade?: boolean }) => del<any>(`/suppliers/${id}${cascade ? "?cascade=true" : ""}`), onSuccess: () => qc.invalidateQueries({ queryKey: ["suppliers"] }) });
 }
 
 // ── Products ──────────────────────────────────────────────
@@ -224,15 +224,28 @@ export function useUpdateSupplierOrder() {
 
 export function useDeleteSupplierOrder() {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: (id: number) => del<any>(`/supplier-orders/${id}`), onSuccess: () => qc.invalidateQueries({ queryKey: ["supplier-orders"] }) });
+  return useMutation({ mutationFn: ({ id }: { id: number; cascade?: boolean }) => del<any>(`/supplier-orders/${id}`), onSuccess: () => qc.invalidateQueries({ queryKey: ["supplier-orders"] }) });
 }
 export function useDeleteReceipt() {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: (id: number) => del<any>(`/receipts/${id}`), onSuccess: () => qc.invalidateQueries({ queryKey: ["receipts"] }) });
+  return useMutation({ mutationFn: ({ id }: { id: number; cascade?: boolean }) => del<any>(`/receipts/${id}`), onSuccess: () => qc.invalidateQueries({ queryKey: ["receipts"] }) });
 }
 export function useDeleteWriteoff() {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: (id: number) => del<any>(`/writeoffs/${id}`), onSuccess: () => qc.invalidateQueries({ queryKey: ["writeoffs"] }) });
+  return useMutation({ mutationFn: ({ id }: { id: number; cascade?: boolean }) => del<any>(`/writeoffs/${id}`), onSuccess: () => qc.invalidateQueries({ queryKey: ["writeoffs"] }) });
+}
+
+export function useLinkedDocuments(entityType: string | null, entityId: number | null) {
+  const paths: Record<string, string> = {
+    client: "clients", supplier: "suppliers", product: "products",
+    supplier_order: "supplier-orders", receipt: "receipts", writeoff: "writeoffs",
+  };
+  const path = entityType ? paths[entityType] : null;
+  return useQuery({
+    queryKey: ["linked-docs", entityType, entityId],
+    queryFn: () => get<any>(`/${path}/${entityId}/linked-documents`),
+    enabled: !!path && !!entityId,
+  });
 }
 
 // ── Trash ──────────────────────────────────────────────
