@@ -8,8 +8,9 @@ import {
   returnsTable, returnItemsTable,
   paymentsTable, paymentItemsTable, financeAccountsTable,
   orderExtrasTable, supplierOrdersTable, supplierOrderItemsTable, receiptsTable,
+  trashItemsTable,
 } from "@workspace/db/schema";
-import { eq, ilike, sql, and, desc, inArray, or } from "drizzle-orm";
+import { eq, ilike, sql, and, desc, inArray, or, isNull } from "drizzle-orm";
 import { requireAuth } from "../middlewares/auth.js";
 
 const router = Router();
@@ -36,7 +37,7 @@ router.get("/orders", requireAuth, async (req, res) => {
   const offset = (pageNum - 1) * limitNum;
 
   try {
-    const conds: any[] = [];
+    const conds: any[] = [isNull(customerOrdersTable.deletedAt)];
     if (status) conds.push(eq(customerOrdersTable.status, status as any));
     if (clientId) conds.push(eq(customerOrdersTable.clientId, parseInt(clientId)));
     if (managerId) conds.push(eq(customerOrdersTable.managerId, parseInt(managerId)));
@@ -423,7 +424,24 @@ router.get("/orders/:id/linked-documents", requireAuth, async (req, res) => {
 router.delete("/orders/:id", requireAuth, async (req, res) => {
   const id = parseInt(req.params.id);
   const cascade = req.query.cascade === "true";
+  const user = (req as any).currentUser;
   try {
+    // ── Save snapshot to trash ──
+    const [orderSnap] = await db.select().from(customerOrdersTable).where(eq(customerOrdersTable.id, id));
+    const orderItems = await db.select().from(customerOrderItemsTable).where(eq(customerOrderItemsTable.orderId, id));
+    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    if (orderSnap) {
+      await db.insert(trashItemsTable).values({
+        entityType: "order",
+        entityId: id,
+        entityNumber: orderSnap.number,
+        entityName: `Заказ #${orderSnap.number}`,
+        entityData: { ...orderSnap, items: orderItems },
+        deletedBy: user?.id,
+        expiresAt,
+      });
+    }
+
     if (cascade) {
       // ── 1. Realizations: restore stock → delete items → delete movements → delete realizations
       const realizations = await db.select().from(realizationsTable).where(eq(realizationsTable.orderId, id));
@@ -493,9 +511,10 @@ router.delete("/orders/:id", requireAuth, async (req, res) => {
       await db.delete(orderExtrasTable).where(eq(orderExtrasTable.orderId, id));
     }
 
-    // ── Always: delete order items + the order itself
-    await db.delete(customerOrderItemsTable).where(eq(customerOrderItemsTable.orderId, id));
-    await db.delete(customerOrdersTable).where(eq(customerOrdersTable.id, id));
+    // ── Soft-delete the order (hides it from lists, preserved in trash)
+    await db.update(customerOrdersTable)
+      .set({ deletedAt: new Date() })
+      .where(eq(customerOrdersTable.id, id));
 
     res.json({ success: true });
   } catch (e: any) { res.status(500).json({ error: e.message }); }

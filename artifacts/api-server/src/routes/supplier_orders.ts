@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { supplierOrdersTable, supplierOrderItemsTable, suppliersTable, productsTable } from "@workspace/db/schema";
+import { supplierOrdersTable, supplierOrderItemsTable, suppliersTable, productsTable, trashItemsTable } from "@workspace/db/schema";
 import { eq, ilike, sql, and, isNull, desc, or } from "drizzle-orm";
 import { requireAuth } from "../middlewares/auth.js";
 
@@ -17,7 +17,7 @@ router.get("/supplier-orders", requireAuth, async (req, res) => {
   const pageNum = parseInt(page), limitNum = parseInt(limit);
   const offset = (pageNum - 1) * limitNum;
   try {
-    const conds: any[] = [];
+    const conds: any[] = [isNull(supplierOrdersTable.deletedAt)];
     if (status) conds.push(eq(supplierOrdersTable.status, status as any));
     if (supplierId) conds.push(eq(supplierOrdersTable.supplierId, parseInt(supplierId)));
     if (search) conds.push(ilike(supplierOrdersTable.number, `%${search}%`));
@@ -89,6 +89,29 @@ router.put("/supplier-orders/:id/receive", requireAuth, async (req, res) => {
       .set({ status: "received", receivedAt: new Date(), updatedAt: new Date() })
       .where(eq(supplierOrdersTable.id, id)).returning();
     res.json(order);
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+// ── Delete supplier order ──────────────────────────────────────────────
+router.delete("/supplier-orders/:id", requireAuth, async (req, res) => {
+  const user = (req as any).currentUser;
+  try {
+    const id = parseInt(req.params.id);
+    const full = await getOrderFull(id);
+    if (full) {
+      await db.insert(trashItemsTable).values({
+        entityType: "supplier_order",
+        entityId: id,
+        entityNumber: full.number || String(id),
+        entityName: `Заказ пост. #${full.number || id}`,
+        entityData: full as any,
+        deletedBy: user?.id,
+        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      });
+    }
+    await db.delete(supplierOrderItemsTable).where(eq(supplierOrderItemsTable.supplierOrderId, id));
+    await db.update(supplierOrdersTable).set({ deletedAt: new Date() }).where(eq(supplierOrdersTable.id, id));
+    res.json({ success: true });
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 

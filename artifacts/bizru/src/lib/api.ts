@@ -222,6 +222,32 @@ export function useUpdateSupplierOrder() {
   return useMutation({ mutationFn: ({ id, data }: { id: number; data: any }) => put<any>(`/supplier-orders/${id}`, data), onSuccess: () => qc.invalidateQueries({ queryKey: ["supplier-orders"] }) });
 }
 
+export function useDeleteSupplierOrder() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (id: number) => del<any>(`/supplier-orders/${id}`), onSuccess: () => qc.invalidateQueries({ queryKey: ["supplier-orders"] }) });
+}
+export function useDeleteReceipt() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (id: number) => del<any>(`/receipts/${id}`), onSuccess: () => qc.invalidateQueries({ queryKey: ["receipts"] }) });
+}
+export function useDeleteWriteoff() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (id: number) => del<any>(`/writeoffs/${id}`), onSuccess: () => qc.invalidateQueries({ queryKey: ["writeoffs"] }) });
+}
+
+// ── Trash ──────────────────────────────────────────────
+export function useTrash(type?: string) {
+  return useQuery({ queryKey: ["trash", type], queryFn: () => get<any[]>("/trash", type ? { type } : undefined) });
+}
+export function useClearTrash() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: () => del<any>("/trash"), onSuccess: () => qc.invalidateQueries({ queryKey: ["trash"] }) });
+}
+export function useDeleteTrashItem() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (id: number) => del<any>(`/trash/${id}`), onSuccess: () => qc.invalidateQueries({ queryKey: ["trash"] }) });
+}
+
 // ── Reports ──────────────────────────────────────────────
 export function useDashboard(params?: Record<string, any>) {
   return useQuery({ queryKey: ["dashboard", params], queryFn: () => get<any>("/reports/dashboard", params) });

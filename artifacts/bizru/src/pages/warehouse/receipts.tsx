@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { useReceipts, useCreateReceipt, usePostReceipt, useSuppliers, useWarehouses, useProducts } from "@/lib/api";
-import { Plus, Send, Search, FileText } from "lucide-react";
+import { useReceipts, useCreateReceipt, usePostReceipt, useSuppliers, useWarehouses, useProducts, useDeleteReceipt } from "@/lib/api";
+import { Plus, Send, Search, FileText, Trash2 } from "lucide-react";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
 import { useToast } from "@/hooks/use-toast";
@@ -20,6 +20,7 @@ export default function ReceiptsPage() {
   const { data: productsData } = useProducts({ limit: 100 });
   const createMut = useCreateReceipt();
   const postMut = usePostReceipt();
+  const deleteMut = useDeleteReceipt();
   const { toast } = useToast();
 
   const [modal, setModal] = useState(false);
@@ -59,6 +60,12 @@ export default function ReceiptsPage() {
     } catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
   }
 
+  async function handleDelete(id: number) {
+    if (!confirm("Удалить приходную накладную? Она переместится в корзину.")) return;
+    try { await deleteMut.mutateAsync(id); refetch(); toast({ title: "Приход удалён и перемещён в корзину" }); }
+    catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
+  }
+
   const total = items.reduce((s, i) => s + Number(i.quantity) * Number(i.costPrice), 0);
 
   return (
@@ -96,7 +103,7 @@ export default function ReceiptsPage() {
             {receipts.map((r: any) => {
               const st = STATUS_LABEL[r.status] ?? { label: r.status, color: "bg-gray-100 text-gray-600" };
               return (
-                <tr key={r.id} className="border-b border-border last:border-0 hover:bg-muted/20">
+                <tr key={r.id} className="border-b border-border last:border-0 hover:bg-muted/20 group">
                   <td className="px-4 py-3 font-mono font-medium text-primary">{r.number}</td>
                   <td className="px-4 py-3 text-muted-foreground">{format(new Date(r.createdAt), "dd.MM.yyyy HH:mm", { locale: ru })}</td>
                   <td className="px-4 py-3">
@@ -105,12 +112,18 @@ export default function ReceiptsPage() {
                   <td className="px-4 py-3 text-muted-foreground">{r.comment || "—"}</td>
                   <td className="px-4 py-3 text-right font-mono font-medium">{fmt(r.totalCost)} ₽</td>
                   <td className="px-4 py-3">
-                    {r.status === "draft" && (
-                      <button onClick={() => handlePost(r.id)} disabled={postMut.isPending}
-                        className="flex items-center gap-1.5 text-xs bg-green-600 text-white px-2.5 py-1.5 rounded-lg hover:bg-green-700 disabled:opacity-50 font-medium">
-                        <Send size={12} /> Провести
+                    <div className="flex items-center gap-2 justify-end">
+                      {r.status === "draft" && (
+                        <button onClick={() => handlePost(r.id)} disabled={postMut.isPending}
+                          className="flex items-center gap-1.5 text-xs bg-green-600 text-white px-2.5 py-1.5 rounded-lg hover:bg-green-700 disabled:opacity-50 font-medium">
+                          <Send size={12} /> Провести
+                        </button>
+                      )}
+                      <button onClick={() => handleDelete(r.id)}
+                        className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded transition-colors opacity-0 group-hover:opacity-100">
+                        <Trash2 size={14} />
                       </button>
-                    )}
+                    </div>
                   </td>
                 </tr>
               );

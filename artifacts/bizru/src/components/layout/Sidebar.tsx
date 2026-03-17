@@ -3,7 +3,7 @@ import {
   LayoutDashboard, Users, Package, ArrowRightLeft, Truck,
   ShoppingCart, BarChart3, Settings, ShieldCheck, LogOut,
   Box, Wallet, ClipboardList, FileText, TrendingUp,
-  Minus, BookOpen, Building2, Warehouse, Scale
+  Minus, BookOpen, Building2, Warehouse, Scale, Trash2
 } from "lucide-react";
 import { useMe, useModules } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -95,6 +95,7 @@ export function Sidebar() {
         { href: "/settings", icon: Settings, label: "Настройки" },
         { href: "/admin/users", icon: ShieldCheck, label: "Пользователи" },
         { href: "/admin/modules", icon: Box, label: "Модули" },
+        { href: "/admin/trash", icon: Trash2, label: "Корзина" },
       ]
     }
   ];

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { apiGet, apiPost } from "@/lib/api";
+import { apiGet, apiPost, useDeleteWriteoff } from "@/lib/api";
 import { Plus, Trash2, Search, Package, Minus } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
@@ -43,10 +43,11 @@ export default function WriteoffsPage() {
   const [showDropdown, setShowDropdown] = useState(false);
   const { toast } = useToast();
 
-  const { data: writeoffs, isLoading } = useWriteoffs(page);
+  const { data: writeoffs, isLoading, refetch } = useWriteoffs(page);
   const { data: warehouseList = [] } = useWarehouses();
   const { data: searchResult } = useProductSearch(productSearch);
   const createMut = useCreateWriteoff();
+  const deleteMut = useDeleteWriteoff();
 
   const list = (writeoffs as any)?.data ?? [];
 
@@ -58,6 +59,12 @@ export default function WriteoffsPage() {
 
   function removeItem(idx: number) { setItems(prev => prev.filter((_, i) => i !== idx)); }
   function setQty(idx: number, v: number) { setItems(prev => prev.map((it, i) => i === idx ? { ...it, quantity: v } : it)); }
+
+  async function handleDelete(id: number) {
+    if (!confirm("Удалить запись о списании? Она переместится в корзину.")) return;
+    try { await deleteMut.mutateAsync(id); refetch(); toast({ title: "Списание удалено и перемещено в корзину" }); }
+    catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
+  }
 
   async function handleSubmit() {
     if (!warehouseId) toast({ title: "Выберите склад", variant: "destructive" }); return;
@@ -100,17 +107,24 @@ export default function WriteoffsPage() {
                 <th className="text-left px-4 py-3 font-medium text-muted-foreground">Склад</th>
                 <th className="text-right px-4 py-3 font-medium text-muted-foreground">Кол-во</th>
                 <th className="text-left px-4 py-3 font-medium text-muted-foreground">Причина</th>
+                <th className="w-12 px-4 py-3"></th>
               </tr>
             </thead>
             <tbody>
               {list.map((m: any) => (
-                <tr key={m.id} className="border-b border-border last:border-0 hover:bg-muted/20">
+                <tr key={m.id} className="border-b border-border last:border-0 hover:bg-muted/20 group">
                   <td className="px-4 py-3 text-muted-foreground text-xs">{formatDate(m.createdAt)}</td>
                   <td className="px-4 py-3 font-medium">{m.productName || "—"}</td>
                   <td className="px-4 py-3 text-muted-foreground font-mono text-xs">{m.productArticle || "—"}</td>
                   <td className="px-4 py-3 text-muted-foreground">{m.warehouseName || "—"}</td>
                   <td className="px-4 py-3 text-right font-semibold text-red-600">−{m.quantity}</td>
                   <td className="px-4 py-3 text-muted-foreground">{m.notes || "—"}</td>
+                  <td className="px-4 py-3">
+                    <button onClick={() => handleDelete(m.id)}
+                      className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded transition-colors opacity-0 group-hover:opacity-100">
+                      <Trash2 size={14} />
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>

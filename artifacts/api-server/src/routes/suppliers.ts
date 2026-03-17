@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { suppliersTable } from "@workspace/db/schema";
+import { suppliersTable, trashItemsTable } from "@workspace/db/schema";
 import { eq, ilike, sql, and, or, isNull } from "drizzle-orm";
 import { requireAuth } from "../middlewares/auth.js";
 
@@ -55,8 +55,22 @@ router.put("/suppliers/:id", requireAuth, async (req, res) => {
 });
 
 router.delete("/suppliers/:id", requireAuth, async (req, res) => {
+  const user = (req as any).currentUser;
   try {
-    await db.update(suppliersTable).set({ deletedAt: new Date() }).where(eq(suppliersTable.id, parseInt(req.params.id)));
+    const id = parseInt(req.params.id);
+    const [supplier] = await db.select().from(suppliersTable).where(eq(suppliersTable.id, id));
+    if (supplier) {
+      await db.insert(trashItemsTable).values({
+        entityType: "supplier",
+        entityId: id,
+        entityNumber: String(id),
+        entityName: supplier.name || "Поставщик",
+        entityData: supplier as any,
+        deletedBy: user?.id,
+        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      });
+    }
+    await db.update(suppliersTable).set({ deletedAt: new Date() }).where(eq(suppliersTable.id, id));
     res.json({ success: true });
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });

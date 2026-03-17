@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { useSupplierOrders, useUpdateSupplierOrder, useSuppliers } from "@/lib/api";
-import { ClipboardList, ChevronDown } from "lucide-react";
+import { useSupplierOrders, useUpdateSupplierOrder, useSuppliers, useDeleteSupplierOrder } from "@/lib/api";
+import { ClipboardList, ChevronDown, Trash2 } from "lucide-react";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
 import { useToast } from "@/hooks/use-toast";
@@ -20,7 +20,14 @@ export default function SupplierOrdersPage() {
   const [status, setStatus] = useState("");
   const { data, isLoading, refetch } = useSupplierOrders({ status: status || undefined });
   const updateMut = useUpdateSupplierOrder();
+  const deleteMut = useDeleteSupplierOrder();
   const { toast } = useToast();
+
+  async function handleDelete(id: number) {
+    if (!confirm("Удалить заказ поставщику? Он переместится в корзину.")) return;
+    try { await deleteMut.mutateAsync(id); refetch(); toast({ title: "Заказ удалён и перемещён в корзину" }); }
+    catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
+  }
 
   const orders = data?.data ?? [];
   const total = data?.total ?? 0;
@@ -70,7 +77,7 @@ export default function SupplierOrdersPage() {
             {orders.map((order: any) => {
               const st = STATUS_LABELS[order.status] ?? { label: order.status, color: "bg-gray-100 text-gray-600" };
               return (
-                <tr key={order.id} className="border-b border-border last:border-0 hover:bg-muted/20">
+                <tr key={order.id} className="border-b border-border last:border-0 hover:bg-muted/20 group">
                   <td className="px-4 py-3 font-mono font-medium text-primary">{order.number}</td>
                   <td className="px-4 py-3 text-muted-foreground">{format(new Date(order.createdAt), "dd.MM.yyyy", { locale: ru })}</td>
                   <td className="px-4 py-3">{order.supplierName || "—"}</td>
@@ -79,18 +86,24 @@ export default function SupplierOrdersPage() {
                   </td>
                   <td className="px-4 py-3 text-right font-mono">{fmt(order.totalCost)} ₽</td>
                   <td className="px-4 py-3">
-                    <div className="relative group inline-block">
-                      <button className="flex items-center gap-1 text-xs border border-border px-2 py-1 rounded hover:bg-muted">
-                        Статус <ChevronDown size={12} />
-                      </button>
-                      <div className="absolute right-0 top-full mt-1 w-40 bg-background border border-border rounded-lg shadow-lg hidden group-hover:block z-10">
-                        {Object.entries(STATUS_LABELS).map(([k, v]) => (
-                          <button key={k} onClick={() => handleChangeStatus(order.id, k)}
-                            className="w-full text-left px-3 py-1.5 text-xs hover:bg-muted">
-                            {v.label}
-                          </button>
-                        ))}
+                    <div className="flex items-center gap-2 justify-end">
+                      <div className="relative group/status inline-block">
+                        <button className="flex items-center gap-1 text-xs border border-border px-2 py-1 rounded hover:bg-muted">
+                          Статус <ChevronDown size={12} />
+                        </button>
+                        <div className="absolute right-0 top-full mt-1 w-40 bg-background border border-border rounded-lg shadow-lg hidden group-hover/status:block z-10">
+                          {Object.entries(STATUS_LABELS).map(([k, v]) => (
+                            <button key={k} onClick={() => handleChangeStatus(order.id, k)}
+                              className="w-full text-left px-3 py-1.5 text-xs hover:bg-muted">
+                              {v.label}
+                            </button>
+                          ))}
+                        </div>
                       </div>
+                      <button onClick={() => handleDelete(order.id)}
+                        className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded transition-colors opacity-0 group-hover:opacity-100">
+                        <Trash2 size={14} />
+                      </button>
                     </div>
                   </td>
                 </tr>

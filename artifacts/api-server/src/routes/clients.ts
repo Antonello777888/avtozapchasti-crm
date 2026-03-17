@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { clientsTable, clientPhonesTable, clientEmailsTable, clientVehiclesTable } from "@workspace/db/schema";
+import { clientsTable, clientPhonesTable, clientEmailsTable, clientVehiclesTable, trashItemsTable } from "@workspace/db/schema";
 import { eq, ilike, sql, and, or, isNull } from "drizzle-orm";
 import { requireAuth } from "../middlewares/auth.js";
 
@@ -70,8 +70,22 @@ router.put("/clients/:id", requireAuth, async (req, res) => {
 });
 
 router.delete("/clients/:id", requireAuth, async (req, res) => {
+  const user = (req as any).currentUser;
   try {
-    await db.update(clientsTable).set({ deletedAt: new Date() }).where(eq(clientsTable.id, parseInt(req.params.id)));
+    const id = parseInt(req.params.id);
+    const client = await getClientFull(id);
+    if (client) {
+      await db.insert(trashItemsTable).values({
+        entityType: "client",
+        entityId: id,
+        entityNumber: String(id),
+        entityName: client.name || "Клиент",
+        entityData: client as any,
+        deletedBy: user?.id,
+        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      });
+    }
+    await db.update(clientsTable).set({ deletedAt: new Date() }).where(eq(clientsTable.id, id));
     res.json({ success: true });
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });

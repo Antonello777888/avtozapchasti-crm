@@ -13,6 +13,7 @@ import reportsRouter from "./reports.js";
 import notificationsRouter from "./notifications.js";
 import adminRouter from "./admin.js";
 import referencesRouter from "./references.js";
+import trashRouter from "./trash.js";
 
 const router: IRouter = Router();
 
@@ -30,5 +31,6 @@ router.use(reportsRouter);
 router.use(notificationsRouter);
 router.use(adminRouter);
 router.use(referencesRouter);
+router.use(trashRouter);
 
 export default router;

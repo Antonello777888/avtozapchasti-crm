@@ -3,6 +3,7 @@ import { db } from "@workspace/db";
 import {
   productsTable, stockLevelsTable, stockMovementsTable, warehousesTable, unitsTable,
   receiptsTable, receiptItemsTable, customerOrderItemsTable, customerOrdersTable,
+  trashItemsTable,
 } from "@workspace/db/schema";
 import { eq, ilike, sql, and, isNull, or, desc, ne, notInArray } from "drizzle-orm";
 import { requireAuth } from "../middlewares/auth.js";
@@ -158,8 +159,22 @@ router.put("/products/:id", requireAuth, async (req, res) => {
 });
 
 router.delete("/products/:id", requireAuth, async (req, res) => {
+  const user = (req as any).currentUser;
   try {
-    await db.update(productsTable).set({ deletedAt: new Date() }).where(eq(productsTable.id, parseInt(req.params.id)));
+    const id = parseInt(req.params.id);
+    const [product] = await db.select().from(productsTable).where(eq(productsTable.id, id));
+    if (product) {
+      await db.insert(trashItemsTable).values({
+        entityType: "product",
+        entityId: id,
+        entityNumber: product.article || String(id),
+        entityName: product.name || "Товар",
+        entityData: product as any,
+        deletedBy: user?.id,
+        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      });
+    }
+    await db.update(productsTable).set({ deletedAt: new Date() }).where(eq(productsTable.id, id));
     res.json({ success: true });
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
@@ -199,8 +214,8 @@ router.get("/receipts", requireAuth, async (req, res) => {
   const pageNum = parseInt(page), limitNum = parseInt(limit);
   const offset = (pageNum - 1) * limitNum;
   try {
-    const [total] = await db.select({ count: sql<number>`count(*)` }).from(receiptsTable);
-    const receipts = await db.select().from(receiptsTable)
+    const [total] = await db.select({ count: sql<number>`count(*)` }).from(receiptsTable).where(isNull(receiptsTable.deletedAt));
+    const receipts = await db.select().from(receiptsTable).where(isNull(receiptsTable.deletedAt))
       .orderBy(desc(receiptsTable.createdAt)).limit(limitNum).offset(offset);
     res.json({ data: receipts, total: Number(total.count), page: pageNum, limit: limitNum });
   } catch (e: any) { res.status(500).json({ error: e.message }); }
@@ -390,6 +405,50 @@ router.post("/writeoffs", requireAuth, async (req, res) => {
       created.push(mov);
     }
     res.status(201).json({ success: true, count: created.length, movements: created });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+// ── Delete receipt ──────────────────────────────────────────────
+router.delete("/receipts/:id", requireAuth, async (req, res) => {
+  const user = (req as any).currentUser;
+  try {
+    const id = parseInt(req.params.id);
+    const receipt = await getReceiptFull(id);
+    if (receipt) {
+      await db.insert(trashItemsTable).values({
+        entityType: "receipt",
+        entityId: id,
+        entityNumber: (receipt as any).number || String(id),
+        entityName: `Приход #${(receipt as any).number || id}`,
+        entityData: receipt as any,
+        deletedBy: user?.id,
+        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      });
+    }
+    await db.update(receiptsTable).set({ deletedAt: new Date() }).where(eq(receiptsTable.id, id));
+    res.json({ success: true });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+// ── Delete writeoff (stock movement) ──────────────────────────────────────────────
+router.delete("/writeoffs/:id", requireAuth, async (req, res) => {
+  const user = (req as any).currentUser;
+  try {
+    const id = parseInt(req.params.id);
+    const [mov] = await db.select().from(stockMovementsTable).where(eq(stockMovementsTable.id, id));
+    if (mov) {
+      await db.insert(trashItemsTable).values({
+        entityType: "writeoff",
+        entityId: id,
+        entityNumber: String(id),
+        entityName: `Списание #${id}`,
+        entityData: mov as any,
+        deletedBy: user?.id,
+        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      });
+    }
+    await db.delete(stockMovementsTable).where(eq(stockMovementsTable.id, id));
+    res.json({ success: true });
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 
