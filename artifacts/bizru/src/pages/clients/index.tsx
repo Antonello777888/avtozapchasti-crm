@@ -3,7 +3,8 @@ import { useClients, useCreateClient, useUpdateClient, useDeleteClient } from "@
 import { Plus, Search, Phone, Mail, Car, Edit2, Trash2, User, Building2, AlertTriangle, Lock } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
-const TYPE_LABEL: Record<string, string> = { retail: "Розница", wholesale: "Опт" };
+const TYPE_LABEL: Record<string, string> = { retail: "Розница", wholesale: "Опт", online: "Интернет" };
+const TYPE_COLOR: Record<string, string> = { retail: "bg-gray-100 text-gray-600", wholesale: "bg-blue-100 text-blue-700", online: "bg-purple-100 text-purple-700" };
 
 export default function ClientsPage() {
   const [search, setSearch] = useState("");
@@ -73,6 +74,7 @@ export default function ClientsPage() {
           <option value="">Все типы</option>
           <option value="retail">Розница</option>
           <option value="wholesale">Опт</option>
+          <option value="online">Интернет</option>
         </select>
       </div>
 
@@ -96,7 +98,7 @@ export default function ClientsPage() {
                   <div>
                     <div className="font-semibold text-sm">{c.name}</div>
                     <div className="flex items-center gap-1.5 mt-0.5">
-                      <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${c.type === "wholesale" ? "bg-blue-100 text-blue-700" : "bg-gray-100 text-gray-600"}`}>
+                      <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${TYPE_COLOR[c.type] || "bg-gray-100 text-gray-600"}`}>
                         {TYPE_LABEL[c.type] || c.type}
                       </span>
                       {c.noOrder && <span className="text-xs px-1.5 py-0.5 rounded-full bg-red-100 text-red-700 font-medium flex items-center gap-0.5"><AlertTriangle size={10} /> Нет заказов</span>}
@@ -143,6 +145,7 @@ export default function ClientsPage() {
                 <select className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background" value={form.type} onChange={e => setForm(p => ({ ...p, type: e.target.value }))}>
                   <option value="retail">Розница</option>
                   <option value="wholesale">Опт</option>
+                  <option value="online">Интернет</option>
                 </select>
               </div>
               <div className="flex gap-4">

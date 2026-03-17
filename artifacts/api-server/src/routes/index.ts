@@ -12,6 +12,7 @@ import supplierOrdersRouter from "./supplier_orders.js";
 import reportsRouter from "./reports.js";
 import notificationsRouter from "./notifications.js";
 import adminRouter from "./admin.js";
+import referencesRouter from "./references.js";
 
 const router: IRouter = Router();
 
@@ -28,5 +29,6 @@ router.use(supplierOrdersRouter);
 router.use(reportsRouter);
 router.use(notificationsRouter);
 router.use(adminRouter);
+router.use(referencesRouter);
 
 export default router;

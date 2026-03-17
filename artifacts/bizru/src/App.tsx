@@ -18,6 +18,7 @@ import Products from "@/pages/warehouse/products";
 import Stock from "@/pages/warehouse/stock";
 import Receipts from "@/pages/warehouse/receipts";
 import Movements from "@/pages/warehouse/movements";
+import Writeoffs from "@/pages/warehouse/writeoffs";
 
 // Clients & Suppliers
 import Clients from "@/pages/clients/index";
@@ -32,6 +33,15 @@ import SupplierOrders from "@/pages/supplier-orders/index";
 // Reports
 import Reports from "@/pages/reports/index";
 import SalaryReport from "@/pages/reports/salary";
+
+// References (Справочники)
+import References from "@/pages/references/index";
+import Organizations from "@/pages/references/organizations";
+import Warehouses from "@/pages/references/warehouses";
+import Units from "@/pages/references/units";
+
+// Settings
+import Settings from "@/pages/settings";
 
 // Admin
 import Modules from "@/pages/admin/modules";
@@ -62,6 +72,7 @@ function ProtectedRoutes() {
         <Route path="/warehouse/stock" component={Stock} />
         <Route path="/warehouse/receipts" component={Receipts} />
         <Route path="/warehouse/movements" component={Movements} />
+        <Route path="/warehouse/writeoffs" component={Writeoffs} />
 
         {/* CRM */}
         <Route path="/clients" component={Clients} />
@@ -76,6 +87,15 @@ function ProtectedRoutes() {
         {/* Reports */}
         <Route path="/reports" component={Reports} />
         <Route path="/reports/salary" component={SalaryReport} />
+
+        {/* References */}
+        <Route path="/references" component={References} />
+        <Route path="/references/organizations" component={Organizations} />
+        <Route path="/references/warehouses" component={Warehouses} />
+        <Route path="/references/units" component={Units} />
+
+        {/* Settings */}
+        <Route path="/settings" component={Settings} />
 
         {/* Admin */}
         <Route path="/admin/modules" component={Modules} />

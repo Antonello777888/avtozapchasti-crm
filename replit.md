@@ -59,6 +59,12 @@
 | `/reports/salary` | Salary | Расчёт зарплаты менеджеров |
 | `/admin/users` | Users | Управление пользователями |
 | `/admin/modules` | Modules | Включение/отключение модулей |
+| `/references` | References Hub | Хаб справочников |
+| `/references/organizations` | Organizations | CRUD организаций (ИНН, директор, реквизиты) |
+| `/references/warehouses` | Warehouses | CRUD складов |
+| `/references/units` | Units | CRUD единиц измерения |
+| `/warehouse/writeoffs` | Write-offs | Списания товаров со склада |
+| `/settings` | Settings | Настройки организации, % менеджеров |
 
 ## Backend API Routes (all under /api)
 
@@ -70,10 +76,22 @@
 - `GET/POST/PUT /supplier-orders`
 - `GET /reports/dashboard`, `GET /reports/pnl`, `GET /reports/salary`, `GET /reports/top-products`, `GET /reports/stock`
 - `GET/PUT /modules`, `GET/POST/PUT/DELETE /admin/users`
+- `GET/POST/PUT/DELETE /organizations`
+- `GET/POST/PUT/DELETE /warehouses` (supports `?all=1` for inactive)
+- `GET/POST/PUT/DELETE /units`
+- `POST /writeoffs` (validates stock before write-off, creates `write_off` stock movement)
 
-## Database Schema (29 tables)
+## Database Schema (31 tables)
 
-Key tables: `users`, `clients`, `suppliers`, `orders`, `order_items`, `order_realizations`, `realization_items`, `payments`, `products`, `stock_levels`, `warehouse_receipts`, `receipt_items`, `warehouse_movements`, `finance_accounts`, `finance_transactions`, `supplier_orders`, `supplier_order_items`, `modules`, `organizations`, `warehouses`
+Key tables: `users`, `clients`, `suppliers`, `orders`, `order_items`, `order_realizations`, `realization_items`, `payments`, `products`, `stock_levels`, `warehouse_receipts`, `receipt_items`, `warehouse_movements`, `finance_accounts`, `finance_transactions`, `supplier_orders`, `supplier_order_items`, `modules`, `organizations`, `warehouses`, `units`
+
+## Client Types
+
+DB enum has exactly 3 values: `retail`, `wholesale`, `online` — never use `individual` or `company`
+
+## API Helpers (lib/api.ts)
+
+All pages use exported helpers: `apiGet(path, params?)`, `apiPost(path, body?)`, `apiPut(path, body?)`, `apiDel(path)`. The legacy `apiFetch` is still available but prefer typed helpers. `BASE = BASE_URL.replace(/\/$/, "") + "/api"`.
 
 ## Roles
 

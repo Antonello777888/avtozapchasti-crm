@@ -16,16 +16,68 @@ function nextNumber(prefix: string) {
 }
 
 // ── Warehouses ──────────────────────────────────────────────
-router.get("/warehouses", requireAuth, async (_req, res) => {
+router.get("/warehouses", requireAuth, async (req, res) => {
+  const all = req.query.all === "1";
   try {
-    res.json(await db.select().from(warehousesTable).where(eq(warehousesTable.isActive, true)));
+    const conds = all ? [] : [eq(warehousesTable.isActive, true)];
+    res.json(await db.select().from(warehousesTable).where(conds.length ? and(...conds) : undefined).orderBy(warehousesTable.name));
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+router.post("/warehouses", requireAuth, async (req, res) => {
+  const { name, address, organizationId } = req.body;
+  if (!name?.trim()) return res.status(400).json({ error: "Название обязательно" });
+  try {
+    const [w] = await db.insert(warehousesTable).values({ name, address: address || null, organizationId: organizationId || null }).returning();
+    res.status(201).json(w);
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+router.put("/warehouses/:id", requireAuth, async (req, res) => {
+  const { name, address, organizationId, isActive } = req.body;
+  try {
+    const [w] = await db.update(warehousesTable)
+      .set({ name, address: address || null, organizationId: organizationId || null, isActive: isActive !== undefined ? isActive : true })
+      .where(eq(warehousesTable.id, parseInt(req.params.id))).returning();
+    res.json(w);
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+router.delete("/warehouses/:id", requireAuth, async (req, res) => {
+  try {
+    await db.update(warehousesTable).set({ isActive: false }).where(eq(warehousesTable.id, parseInt(req.params.id)));
+    res.json({ success: true });
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 
 // ── Units ──────────────────────────────────────────────
 router.get("/units", requireAuth, async (_req, res) => {
-  try { res.json(await db.select().from(unitsTable)); }
+  try { res.json(await db.select().from(unitsTable).orderBy(unitsTable.name)); }
   catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+router.post("/units", requireAuth, async (req, res) => {
+  const { name, shortName } = req.body;
+  if (!name?.trim() || !shortName?.trim()) return res.status(400).json({ error: "Название и сокращение обязательны" });
+  try {
+    const [u] = await db.insert(unitsTable).values({ name, shortName }).returning();
+    res.status(201).json(u);
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+router.put("/units/:id", requireAuth, async (req, res) => {
+  const { name, shortName } = req.body;
+  try {
+    const [u] = await db.update(unitsTable).set({ name, shortName }).where(eq(unitsTable.id, parseInt(req.params.id))).returning();
+    res.json(u);
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+router.delete("/units/:id", requireAuth, async (req, res) => {
+  try {
+    await db.delete(unitsTable).where(eq(unitsTable.id, parseInt(req.params.id)));
+    res.json({ success: true });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 
 // ── Products ──────────────────────────────────────────────
@@ -244,6 +296,63 @@ router.get("/movements", requireAuth, async (req, res) => {
       data: movements.map(r => ({ ...r.movement, productName: r.productName, productArticle: r.productArticle, warehouseName: r.warehouseName })),
       total: Number(total.count), page: pageNum, limit: limitNum,
     });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+// ── Write-offs (Списания) ──────────────────────────────────────────────
+router.get("/writeoffs", requireAuth, async (req, res) => {
+  const { page = "1", limit = "20" } = req.query as Record<string, string>;
+  const pageNum = parseInt(page), limitNum = parseInt(limit);
+  const offset = (pageNum - 1) * limitNum;
+  try {
+    const [total] = await db.select({ count: sql<number>`count(*)` })
+      .from(stockMovementsTable).where(eq(stockMovementsTable.type, "write_off" as any));
+    const movements = await db.select({
+      movement: stockMovementsTable,
+      productName: productsTable.name,
+      productArticle: productsTable.article,
+      warehouseName: warehousesTable.name,
+    }).from(stockMovementsTable)
+      .leftJoin(productsTable, eq(stockMovementsTable.productId, productsTable.id))
+      .leftJoin(warehousesTable, eq(stockMovementsTable.warehouseId, warehousesTable.id))
+      .where(eq(stockMovementsTable.type, "write_off" as any))
+      .orderBy(desc(stockMovementsTable.createdAt)).limit(limitNum).offset(offset);
+    res.json({
+      data: movements.map(r => ({ ...r.movement, productName: r.productName, productArticle: r.productArticle, warehouseName: r.warehouseName })),
+      total: Number(total.count), page: pageNum, limit: limitNum,
+    });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+router.post("/writeoffs", requireAuth, async (req, res) => {
+  const user = (req as any).currentUser;
+  const { warehouseId, reason, items = [] } = req.body;
+  if (!warehouseId) return res.status(400).json({ error: "Склад обязателен" });
+  if (!items.length) return res.status(400).json({ error: "Добавьте позиции" });
+  try {
+    const created: any[] = [];
+    for (const item of items) {
+      const [level] = await db.select().from(stockLevelsTable)
+        .where(and(eq(stockLevelsTable.productId, item.productId), eq(stockLevelsTable.warehouseId, warehouseId)));
+      const before = Number(level?.quantity || 0);
+      const qty = Number(item.quantity);
+      if (qty <= 0) continue;
+      if (before < qty) return res.status(400).json({ error: `Недостаточно товара на складе: id=${item.productId}, доступно: ${before}` });
+      const after = before - qty;
+      if (level) {
+        await db.update(stockLevelsTable).set({ quantity: String(after) })
+          .where(and(eq(stockLevelsTable.productId, item.productId), eq(stockLevelsTable.warehouseId, warehouseId)));
+      }
+      const [mov] = await db.insert(stockMovementsTable).values({
+        productId: item.productId, warehouseId, type: "write_off" as any,
+        quantity: String(qty), quantityBefore: String(before), quantityAfter: String(after),
+        documentType: "writeoff",
+        notes: reason || "Списание",
+        createdBy: user.id,
+      }).returning();
+      created.push(mov);
+    }
+    res.status(201).json({ success: true, count: created.length, movements: created });
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 

@@ -2,7 +2,8 @@ import { Link, useLocation } from "wouter";
 import {
   LayoutDashboard, Users, Package, ArrowRightLeft, Truck,
   ShoppingCart, BarChart3, Settings, ShieldCheck, LogOut,
-  Box, Wallet, ClipboardList, FileText, TrendingUp
+  Box, Wallet, ClipboardList, FileText, TrendingUp,
+  Minus, BookOpen, Building2, Warehouse, Scale
 } from "lucide-react";
 import { useMe, useModules } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -29,6 +30,8 @@ export function Sidebar() {
     return mod ? mod.isEnabled : false;
   };
 
+  const isAdmin = (user as any)?.role === "admin";
+
   const navGroups = [
     {
       title: "Главная",
@@ -49,6 +52,7 @@ export function Sidebar() {
         { href: "/warehouse/products", icon: Package, label: "Товары" },
         { href: "/warehouse/stock", icon: Box, label: "Остатки" },
         { href: "/warehouse/receipts", icon: FileText, label: "Приходы" },
+        { href: "/warehouse/writeoffs", icon: Minus, label: "Списания" },
         { href: "/warehouse/movements", icon: ArrowRightLeft, label: "Движения" },
       ]
     },
@@ -76,12 +80,21 @@ export function Sidebar() {
       ]
     },
     {
-      title: "Администрирование",
-      moduleId: "admin",
+      title: "Справочники",
+      items: [
+        { href: "/references", icon: BookOpen, label: "Все справочники" },
+        { href: "/references/organizations", icon: Building2, label: "Организации" },
+        { href: "/references/warehouses", icon: Warehouse, label: "Склады" },
+        { href: "/references/units", icon: Scale, label: "Единицы измерения" },
+      ]
+    },
+    {
+      title: "Система",
       adminOnly: true,
       items: [
+        { href: "/settings", icon: Settings, label: "Настройки" },
         { href: "/admin/users", icon: ShieldCheck, label: "Пользователи" },
-        { href: "/admin/modules", icon: Settings, label: "Модули" },
+        { href: "/admin/modules", icon: Box, label: "Модули" },
       ]
     }
   ];
@@ -98,7 +111,7 @@ export function Sidebar() {
       <nav className="flex-1 px-4 pb-6 space-y-5">
         {navGroups.map((group, idx) => {
           if (group.moduleId && !isEnabled(group.moduleId)) return null;
-          if ((group as any).adminOnly && (user as any)?.role !== "admin") return null;
+          if ((group as any).adminOnly && !isAdmin) return null;
           return (
             <div key={idx}>
               <h4 className="text-xs font-semibold text-sidebar-foreground/50 uppercase tracking-wider mb-2 px-2">

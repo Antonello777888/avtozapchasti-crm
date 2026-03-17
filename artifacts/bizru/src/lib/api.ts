@@ -13,7 +13,7 @@ function getHeaders(): HeadersInit {
   return headers;
 }
 
-async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
+export async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(url, { ...options, headers: { ...getHeaders(), ...(options.headers ?? {}) } });
   if (!res.ok) {
     const text = await res.text().catch(() => res.statusText);
@@ -39,6 +39,12 @@ async function put<T>(path: string, body?: any): Promise<T> {
 async function del<T>(path: string): Promise<T> {
   return apiFetch<T>(apiUrl(path), { method: "DELETE" });
 }
+
+// ── Exported helpers for use in standalone pages ──────────────────────────────
+export const apiGet = <T>(path: string, params?: Record<string, any>) => get<T>(path, params);
+export const apiPost = <T>(path: string, body?: any) => post<T>(path, body);
+export const apiPut = <T>(path: string, body?: any) => put<T>(path, body);
+export const apiDel = <T>(path: string) => del<T>(path);
 
 // ── Orders ──────────────────────────────────────────────
 export function useOrders(params?: Record<string, any>) {

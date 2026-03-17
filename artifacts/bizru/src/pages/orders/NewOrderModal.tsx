@@ -6,7 +6,7 @@ import { useToast } from "@/hooks/use-toast";
 
 interface Props { open: boolean; onClose: () => void; }
 
-type ClientType = "retail" | "wholesale";
+type ClientType = "retail" | "wholesale" | "online";
 
 export default function NewOrderModal({ open, onClose }: Props) {
   const [, navigate] = useLocation();
@@ -193,6 +193,7 @@ export default function NewOrderModal({ open, onClose }: Props) {
                     >
                       <option value="retail">Розница</option>
                       <option value="wholesale">Опт</option>
+                      <option value="online">Интернет</option>
                     </select>
                   </div>
                 </div>
