@@ -2,9 +2,9 @@ import { Router } from "express";
 import { db } from "@workspace/db";
 import {
   productsTable, stockLevelsTable, stockMovementsTable, warehousesTable, unitsTable,
-  receiptsTable, receiptItemsTable,
+  receiptsTable, receiptItemsTable, customerOrderItemsTable, customerOrdersTable,
 } from "@workspace/db/schema";
-import { eq, ilike, sql, and, isNull, or, desc } from "drizzle-orm";
+import { eq, ilike, sql, and, isNull, or, desc, ne, notInArray } from "drizzle-orm";
 import { requireAuth } from "../middlewares/auth.js";
 
 const router = Router();
@@ -246,26 +246,63 @@ router.post("/receipts/:id/post", requireAuth, async (req, res) => {
     if (!receipt) return res.status(404).json({ error: "Not found" });
     if (receipt.status === "posted") return res.status(400).json({ error: "Already posted" });
     const items = await db.select().from(receiptItemsTable).where(eq(receiptItemsTable.receiptId, id));
+
     for (const item of items) {
-      if (!item.productId || !receipt.warehouseId) continue;
-      const [level] = await db.select().from(stockLevelsTable)
-        .where(and(eq(stockLevelsTable.productId, item.productId), eq(stockLevelsTable.warehouseId, receipt.warehouseId)));
-      const before = Number(level?.quantity || 0);
-      const after = before + Number(item.quantity);
-      if (level) {
-        await db.update(stockLevelsTable).set({ quantity: String(after) })
+      // Update stock
+      if (item.productId && receipt.warehouseId) {
+        const [level] = await db.select().from(stockLevelsTable)
           .where(and(eq(stockLevelsTable.productId, item.productId), eq(stockLevelsTable.warehouseId, receipt.warehouseId)));
-      } else {
-        await db.insert(stockLevelsTable).values({ productId: item.productId, warehouseId: receipt.warehouseId, quantity: item.quantity, reserved: "0" });
+        const before = Number(level?.quantity || 0);
+        const after = before + Number(item.quantity);
+        if (level) {
+          await db.update(stockLevelsTable).set({ quantity: String(after) })
+            .where(and(eq(stockLevelsTable.productId, item.productId), eq(stockLevelsTable.warehouseId, receipt.warehouseId)));
+        } else {
+          await db.insert(stockLevelsTable).values({ productId: item.productId, warehouseId: receipt.warehouseId, quantity: item.quantity, reserved: "0" });
+        }
+        await db.insert(stockMovementsTable).values({
+          productId: item.productId, warehouseId: receipt.warehouseId, type: "receipt",
+          quantity: item.quantity, quantityBefore: String(before), quantityAfter: String(after),
+          documentType: "receipt", documentId: id,
+          notes: `Приход ${receipt.number}`, createdBy: user.id,
+        });
       }
-      await db.insert(stockMovementsTable).values({
-        productId: item.productId, warehouseId: receipt.warehouseId, type: "receipt",
-        quantity: item.quantity, quantityBefore: String(before), quantityAfter: String(after),
-        documentType: "receipt", documentId: id,
-        notes: `Приход ${receipt.number}`, createdBy: user.id,
-      });
+
+      // Auto-link: find pending customer order items matching this product or article
+      // and update their costPrice + supplyStatus → "supplied"
+      if (item.productId || item.articleSnapshot) {
+        const conds: any[] = [
+          eq(customerOrderItemsTable.status, "pending"),
+          eq(customerOrderItemsTable.supplyStatus, "pending"),
+          notInArray(customerOrdersTable.status, ["cancelled", "return"]),
+        ];
+        if (item.productId) {
+          conds.push(eq(customerOrderItemsTable.productId, item.productId));
+        } else if (item.articleSnapshot) {
+          conds.push(eq(customerOrderItemsTable.articleSnapshot, item.articleSnapshot));
+        }
+
+        const matchingItems = await db
+          .select({ id: customerOrderItemsTable.id })
+          .from(customerOrderItemsTable)
+          .innerJoin(customerOrdersTable, eq(customerOrderItemsTable.orderId, customerOrdersTable.id))
+          .where(and(...conds));
+
+        for (const mi of matchingItems) {
+          await db.update(customerOrderItemsTable)
+            .set({
+              costPrice: item.costPrice ? String(item.costPrice) : undefined,
+              supplyStatus: "supplied",
+              updatedAt: new Date(),
+            })
+            .where(eq(customerOrderItemsTable.id, mi.id));
+        }
+      }
     }
-    await db.update(receiptsTable).set({ status: "posted", postedAt: new Date() }).where(eq(receiptsTable.id, id));
+
+    await db.update(receiptsTable)
+      .set({ status: "posted", updatedAt: new Date() })
+      .where(eq(receiptsTable.id, id));
     res.json({ success: true });
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });

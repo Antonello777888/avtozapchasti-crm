@@ -8,12 +8,14 @@ import NewOrderModal from "./NewOrderModal";
 
 const STATUS_LABELS: Record<string, { label: string; color: string }> = {
   new: { label: "Новый", color: "bg-blue-100 text-blue-700" },
-  in_progress: { label: "В работе", color: "bg-yellow-100 text-yellow-700" },
-  waiting_supply: { label: "Ждёт поставки", color: "bg-orange-100 text-orange-700" },
-  ready: { label: "Готов", color: "bg-purple-100 text-purple-700" },
-  issued: { label: "Выдан", color: "bg-green-100 text-green-700" },
-  return: { label: "Возврат", color: "bg-red-100 text-red-700" },
+  in_work: { label: "В работе", color: "bg-yellow-100 text-yellow-700" },
+  issued: { label: "Выдано", color: "bg-green-100 text-green-700" },
   cancelled: { label: "Отменён", color: "bg-gray-100 text-gray-600" },
+  return: { label: "Возврат", color: "bg-red-100 text-red-700" },
+  issued_to_realize: { label: "Выдано на реал.", color: "bg-orange-100 text-orange-700" },
+  invoiced: { label: "Выставлен счёт", color: "bg-purple-100 text-purple-700" },
+  debt: { label: "Долг", color: "bg-red-100 text-red-900" },
+  realized_not_issued: { label: "Реализован, не выдан", color: "bg-teal-100 text-teal-700" },
 };
 
 const fmt = (n: any) => Number(n || 0).toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });

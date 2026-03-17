@@ -81,6 +81,14 @@ export function useAddOrderPayment() {
   const qc = useQueryClient();
   return useMutation({ mutationFn: ({ orderId, data }: { orderId: number; data: any }) => post<any>(`/orders/${orderId}/payments`, data), onSuccess: (_, { orderId }) => qc.invalidateQueries({ queryKey: ["orders", orderId] }) });
 }
+export function useAddOrderExtra() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: ({ orderId, data }: { orderId: number; data: any }) => post<any>(`/orders/${orderId}/extras`, data), onSuccess: (_, { orderId }) => qc.invalidateQueries({ queryKey: ["orders", orderId] }) });
+}
+export function useReturnOrder() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: ({ orderId, data }: { orderId: number; data: any }) => post<any>(`/orders/${orderId}/return`, data), onSuccess: () => qc.invalidateQueries({ queryKey: ["orders"] }) });
+}
 
 // ── Clients ──────────────────────────────────────────────
 export function useClients(params?: Record<string, any>) {
