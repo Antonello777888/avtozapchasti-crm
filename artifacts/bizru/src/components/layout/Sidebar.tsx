@@ -3,15 +3,18 @@ import {
   LayoutDashboard, Users, Package, ArrowRightLeft, Truck,
   ShoppingCart, BarChart3, Settings, ShieldCheck, LogOut,
   Box, Wallet, ClipboardList, FileText, TrendingUp,
-  Minus, BookOpen, Building2, Warehouse, Scale, Trash2
+  Minus, BookOpen, Building2, Warehouse, Scale, Trash2, ClipboardX
 } from "lucide-react";
-import { useMe, useModules } from "@/lib/api";
+import { useMe, useModules, useDeleteRequestsCount } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 export function Sidebar() {
   const [location, navigate] = useLocation();
   const { data: modules } = useModules();
   const { data: user, refetch: refetchMe } = useMe();
+  const isAdmin = (user as any)?.role === "admin";
+  const { data: drCount } = useDeleteRequestsCount();
+  const pendingCount: number = isAdmin ? (drCount?.count ?? 0) : 0;
 
   function handleLogout() {
     const token = localStorage.getItem("auth_token");
@@ -29,8 +32,6 @@ export function Sidebar() {
     const mod = (modules as any[]).find(m => m.id === id);
     return mod ? mod.isEnabled : false;
   };
-
-  const isAdmin = (user as any)?.role === "admin";
 
   const navGroups = [
     {
@@ -95,6 +96,7 @@ export function Sidebar() {
         { href: "/settings", icon: Settings, label: "Настройки" },
         { href: "/admin/users", icon: ShieldCheck, label: "Пользователи" },
         { href: "/admin/modules", icon: Box, label: "Модули" },
+        { href: "/admin/delete-requests", icon: ClipboardX, label: "Запросы на удаление", badge: pendingCount > 0 ? pendingCount : undefined },
         { href: "/admin/trash", icon: Trash2, label: "Корзина" },
       ]
     }
@@ -119,7 +121,7 @@ export function Sidebar() {
                 {group.title}
               </h4>
               <ul className="space-y-0.5">
-                {group.items.map((item) => {
+                {group.items.map((item: any) => {
                   const isActive = location === item.href || (item.href !== "/" && location.startsWith(item.href));
                   return (
                     <li key={item.href}>
@@ -133,7 +135,15 @@ export function Sidebar() {
                           "transition-transform duration-200 group-hover:scale-110 shrink-0",
                           isActive ? "text-primary-foreground" : "text-sidebar-foreground/50 group-hover:text-sidebar-accent-foreground"
                         )} />
-                        {item.label}
+                        <span className="flex-1">{item.label}</span>
+                        {item.badge !== undefined && (
+                          <span className={cn(
+                            "text-xs font-bold px-1.5 py-0.5 rounded-full min-w-5 text-center",
+                            isActive ? "bg-white/20 text-white" : "bg-amber-500 text-white"
+                          )}>
+                            {item.badge}
+                          </span>
+                        )}
                       </Link>
                     </li>
                   );

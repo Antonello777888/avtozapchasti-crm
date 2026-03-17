@@ -319,3 +319,46 @@ export function useDeleteUser() {
   const qc = useQueryClient();
   return useMutation({ mutationFn: (id: number) => del<any>(`/users/${id}`), onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }) });
 }
+
+// ── Delete requests ──────────────────────────────────────────────
+export function useDeleteRequests(params?: { status?: string }) {
+  return useQuery({ queryKey: ["delete-requests", params], queryFn: () => get<any[]>("/delete-requests", params) });
+}
+export function useDeleteRequestsCount() {
+  return useQuery({ queryKey: ["delete-requests-count"], queryFn: () => get<any>("/delete-requests/count"), refetchInterval: 30_000 });
+}
+export function useCreateDeleteRequest() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (data: { entityType: string; entityId: number; entityDescription: string; reason?: string }) =>
+      post<any>("/delete-requests", data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["delete-requests"] }),
+  });
+}
+export function useApproveDeleteRequest() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, note }: { id: number; note?: string }) => put<any>(`/delete-requests/${id}/approve`, { note }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["delete-requests"] });
+      qc.invalidateQueries({ queryKey: ["delete-requests-count"] });
+      qc.invalidateQueries({ queryKey: ["orders"] });
+      qc.invalidateQueries({ queryKey: ["clients"] });
+      qc.invalidateQueries({ queryKey: ["suppliers"] });
+      qc.invalidateQueries({ queryKey: ["products"] });
+      qc.invalidateQueries({ queryKey: ["receipts"] });
+      qc.invalidateQueries({ queryKey: ["supplier-orders"] });
+      qc.invalidateQueries({ queryKey: ["dashboard"] });
+    },
+  });
+}
+export function useRejectDeleteRequest() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, note }: { id: number; note?: string }) => put<any>(`/delete-requests/${id}/reject`, { note }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["delete-requests"] });
+      qc.invalidateQueries({ queryKey: ["delete-requests-count"] });
+    },
+  });
+}

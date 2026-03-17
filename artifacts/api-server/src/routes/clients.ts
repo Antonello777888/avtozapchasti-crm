@@ -2,7 +2,7 @@ import { Router } from "express";
 import { db } from "@workspace/db";
 import { clientsTable, clientPhonesTable, clientEmailsTable, clientVehiclesTable, trashItemsTable, customerOrdersTable } from "@workspace/db/schema";
 import { eq, ilike, sql, and, or, isNull, inArray } from "drizzle-orm";
-import { requireAuth } from "../middlewares/auth.js";
+import { requireAuth, requireRole } from "../middlewares/auth.js";
 
 const router = Router();
 
@@ -89,7 +89,7 @@ router.get("/clients/:id/linked-documents", requireAuth, async (req, res) => {
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 
-router.delete("/clients/:id", requireAuth, async (req, res) => {
+router.delete("/clients/:id", requireAuth, requireRole("admin"), async (req, res) => {
   const user = (req as any).currentUser;
   const cascade = req.query.cascade === "true";
   try {

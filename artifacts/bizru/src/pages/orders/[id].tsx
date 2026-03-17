@@ -4,8 +4,9 @@ import {
   useOrder, useUpdateOrder, useAddOrderItem, useDeleteOrderItem,
   useRealizeOrder, useAddOrderPayment, useWarehouses, useFinanceAccounts,
   useProducts, useAddOrderExtra, useReturnOrder, useCreateSupplierOrder, useSuppliers,
-  useDeleteOrder,
+  useDeleteOrder, useMe,
 } from "@/lib/api";
+import { RequestDeleteModal } from "@/components/RequestDeleteModal";
 import {
   ArrowLeft, Plus, Trash2, CreditCard, Send, RotateCcw, Package,
   ChevronDown, AlertTriangle, FileText, TrendingUp, TrendingDown,
@@ -69,9 +70,12 @@ export default function OrderDetailPage() {
   const addExtraMut = useAddOrderExtra();
   const returnMut = useReturnOrder();
   const createSupplierOrderMut = useCreateSupplierOrder();
+  const { data: currentUser } = useMe();
+  const isAdmin = (currentUser as any)?.role === "admin";
   const deleteOrderMut = useDeleteOrder();
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteCascade, setDeleteCascade] = useState(false);
+  const [showRequestDelete, setShowRequestDelete] = useState(false);
 
   const [showAddItem, setShowAddItem] = useState(false);
   const [productSearch, setProductSearch] = useState("");
@@ -324,9 +328,10 @@ export default function OrderDetailPage() {
             className="flex items-center gap-1.5 border border-border px-3 py-1.5 rounded-lg text-sm hover:bg-muted font-medium">
             <ShoppingBag size={14} /> Заказ поставщику
           </button>
-          <button onClick={() => { setDeleteCascade(false); setShowDeleteModal(true); }}
+          <button
+            onClick={() => isAdmin ? (setDeleteCascade(false), setShowDeleteModal(true)) : setShowRequestDelete(true)}
             className="flex items-center gap-1.5 border border-red-300 text-red-600 px-3 py-1.5 rounded-lg text-sm hover:bg-red-50 dark:hover:bg-red-950/30 font-medium">
-            <Trash2 size={14} /> Удалить
+            <Trash2 size={14} /> {isAdmin ? "Удалить" : "Запросить удаление"}
           </button>
           <div className="relative">
             <button onClick={() => setShowStatusMenu(!showStatusMenu)}
@@ -1112,6 +1117,14 @@ export default function OrderDetailPage() {
             </div>
           </div>
         </div>
+      )}
+      {showRequestDelete && order && (
+        <RequestDeleteModal
+          entityType="order"
+          entityId={order.id}
+          entityDescription={`Заказ #${order.number}`}
+          onClose={() => setShowRequestDelete(false)}
+        />
       )}
     </div>
   );

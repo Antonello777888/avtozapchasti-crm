@@ -11,7 +11,7 @@ import {
   trashItemsTable,
 } from "@workspace/db/schema";
 import { eq, ilike, sql, and, desc, inArray, or, isNull } from "drizzle-orm";
-import { requireAuth } from "../middlewares/auth.js";
+import { requireAuth, requireRole } from "../middlewares/auth.js";
 
 const router = Router();
 
@@ -421,7 +421,7 @@ router.get("/orders/:id/linked-documents", requireAuth, async (req, res) => {
 });
 
 // ── Delete order ──────────────────────────────────────────────
-router.delete("/orders/:id", requireAuth, async (req, res) => {
+router.delete("/orders/:id", requireAuth, requireRole("admin"), async (req, res) => {
   const id = parseInt(req.params.id);
   const cascade = req.query.cascade === "true";
   const user = (req as any).currentUser;

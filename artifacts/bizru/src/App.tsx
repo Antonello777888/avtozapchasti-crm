@@ -48,6 +48,7 @@ import Settings from "@/pages/settings";
 import Modules from "@/pages/admin/modules";
 import Users from "@/pages/admin/users";
 import Trash from "@/pages/admin/trash";
+import DeleteRequests from "@/pages/admin/delete-requests";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -103,6 +104,7 @@ function ProtectedRoutes() {
         {/* Admin */}
         <Route path="/admin/modules" component={Modules} />
         <Route path="/admin/users" component={Users} />
+        <Route path="/admin/delete-requests" component={DeleteRequests} />
         <Route path="/admin/trash" component={Trash} />
 
         <Route component={NotFound} />

@@ -1,8 +1,9 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation } from "wouter";
-import { useOrders, useUpdateOrder, useDeleteOrder, apiGet } from "@/lib/api";
+import { useOrders, useUpdateOrder, useDeleteOrder, useMe, apiGet } from "@/lib/api";
 import { Plus, Search, ShoppingCart, ChevronDown, GripVertical, Trash2, AlertTriangle, X, FileText, CreditCard, ArrowDownCircle, Send, RotateCcw, Package } from "lucide-react";
+import { RequestDeleteModal } from "@/components/RequestDeleteModal";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
 import { useToast } from "@/hooks/use-toast";
@@ -80,9 +81,12 @@ export default function OrdersPage() {
   const { toast } = useToast();
   const [, navigate] = useLocation();
 
+  const { data: user } = useMe();
+  const isAdmin = (user as any)?.role === "admin";
   const { data, isLoading, refetch } = useOrders({ search: search || undefined, status: statusFilter || undefined, page });
   const updateOrder = useUpdateOrder();
   const deleteOrder = useDeleteOrder();
+  const [requestDeleteOrder, setRequestDeleteOrder] = useState<{ id: number; number: string } | null>(null);
 
   const orders = data?.data ?? [];
   const total = data?.total ?? 0;
@@ -354,9 +358,9 @@ export default function OrdersPage() {
                       →
                     </Link>
                     <button
-                      onClick={() => openDeleteModal(order)}
+                      onClick={() => isAdmin ? openDeleteModal(order) : setRequestDeleteOrder({ id: order.id, number: order.number })}
                       className="text-muted-foreground hover:text-destructive transition-colors opacity-0 group-hover:opacity-100"
-                      title="Удалить заказ"
+                      title={isAdmin ? "Удалить заказ" : "Запросить удаление"}
                     >
                       <Trash2 size={14} />
                     </button>
@@ -519,6 +523,14 @@ export default function OrdersPage() {
           ))}
         </div>,
         document.body
+      )}
+      {requestDeleteOrder && (
+        <RequestDeleteModal
+          entityType="order"
+          entityId={requestDeleteOrder.id}
+          entityDescription={`Заказ #${requestDeleteOrder.number}`}
+          onClose={() => setRequestDeleteOrder(null)}
+        />
       )}
     </div>
   );

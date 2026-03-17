@@ -2,7 +2,7 @@ import { Router } from "express";
 import { db } from "@workspace/db";
 import { supplierOrdersTable, supplierOrderItemsTable, suppliersTable, productsTable, trashItemsTable } from "@workspace/db/schema";
 import { eq, ilike, sql, and, isNull, desc, or } from "drizzle-orm";
-import { requireAuth } from "../middlewares/auth.js";
+import { requireAuth, requireRole } from "../middlewares/auth.js";
 
 const router = Router();
 
@@ -106,7 +106,7 @@ router.get("/supplier-orders/:id/linked-documents", requireAuth, async (req, res
 });
 
 // ── Delete supplier order ──────────────────────────────────────────────
-router.delete("/supplier-orders/:id", requireAuth, async (req, res) => {
+router.delete("/supplier-orders/:id", requireAuth, requireRole("admin"), async (req, res) => {
   const user = (req as any).currentUser;
   try {
     const id = parseInt(req.params.id);

@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { useSuppliers, useCreateSupplier, useUpdateSupplier, useDeleteSupplier } from "@/lib/api";
+import { useSuppliers, useCreateSupplier, useUpdateSupplier, useDeleteSupplier, useMe } from "@/lib/api";
 import { Plus, Search, Phone, Mail, Edit2, Trash2, Truck, Globe } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
+import { RequestDeleteModal } from "@/components/RequestDeleteModal";
 
 export default function SuppliersPage() {
   const [search, setSearch] = useState("");
@@ -12,6 +13,8 @@ export default function SuppliersPage() {
   const [form, setForm] = useState({ name: "", contactPerson: "", phone: "", email: "", website: "", inn: "", address: "", terms: "", deliveryDays: "" });
   const { toast } = useToast();
 
+  const { data: user } = useMe();
+  const isAdmin = (user as any)?.role === "admin";
   const { data, isLoading, refetch } = useSuppliers({ search: search || undefined });
   const createMut = useCreateSupplier();
   const updateMut = useUpdateSupplier();
@@ -133,14 +136,23 @@ export default function SuppliersPage() {
           </div>
         </div>
       )}
-      <DeleteConfirmModal
-        entityType="supplier"
-        entityId={deleteTarget?.id ?? null}
-        entityName={deleteTarget?.name ?? ""}
-        isDeleting={deleteMut.isPending}
-        onClose={() => setDeleteTarget(null)}
-        onDelete={handleConfirmDelete}
-      />
+      {deleteTarget && (isAdmin ? (
+        <DeleteConfirmModal
+          entityType="supplier"
+          entityId={deleteTarget.id}
+          entityName={deleteTarget.name}
+          isDeleting={deleteMut.isPending}
+          onClose={() => setDeleteTarget(null)}
+          onDelete={handleConfirmDelete}
+        />
+      ) : (
+        <RequestDeleteModal
+          entityType="supplier"
+          entityId={deleteTarget.id}
+          entityDescription={deleteTarget.name}
+          onClose={() => setDeleteTarget(null)}
+        />
+      ))}
     </div>
   );
 }

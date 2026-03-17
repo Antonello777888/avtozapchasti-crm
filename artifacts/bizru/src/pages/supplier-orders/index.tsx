@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { useSupplierOrders, useUpdateSupplierOrder, useSuppliers, useDeleteSupplierOrder } from "@/lib/api";
+import { useSupplierOrders, useUpdateSupplierOrder, useSuppliers, useDeleteSupplierOrder, useMe } from "@/lib/api";
 import { ClipboardList, ChevronDown, Trash2 } from "lucide-react";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
 import { useToast } from "@/hooks/use-toast";
 import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
+import { RequestDeleteModal } from "@/components/RequestDeleteModal";
 
 const STATUS_LABELS: Record<string, { label: string; color: string }> = {
   draft: { label: "Черновик", color: "bg-gray-100 text-gray-600" },
@@ -19,6 +20,8 @@ const fmt = (n: any) => Number(n || 0).toLocaleString("ru-RU", { minimumFraction
 
 export default function SupplierOrdersPage() {
   const [status, setStatus] = useState("");
+  const { data: user } = useMe();
+  const isAdmin = (user as any)?.role === "admin";
   const { data, isLoading, refetch } = useSupplierOrders({ status: status || undefined });
   const updateMut = useUpdateSupplierOrder();
   const deleteMut = useDeleteSupplierOrder();
@@ -118,14 +121,23 @@ export default function SupplierOrdersPage() {
           </tbody>
         </table>
       </div>
-      <DeleteConfirmModal
-        entityType="supplier_order"
-        entityId={deleteTarget?.id ?? null}
-        entityName={deleteTarget?.name ?? ""}
-        isDeleting={deleteMut.isPending}
-        onClose={() => setDeleteTarget(null)}
-        onDelete={handleConfirmDelete}
-      />
+      {deleteTarget && (isAdmin ? (
+        <DeleteConfirmModal
+          entityType="supplier_order"
+          entityId={deleteTarget.id}
+          entityName={deleteTarget.name}
+          isDeleting={deleteMut.isPending}
+          onClose={() => setDeleteTarget(null)}
+          onDelete={handleConfirmDelete}
+        />
+      ) : (
+        <RequestDeleteModal
+          entityType="supplier_order"
+          entityId={deleteTarget.id}
+          entityDescription={deleteTarget.name}
+          onClose={() => setDeleteTarget(null)}
+        />
+      ))}
     </div>
   );
 }

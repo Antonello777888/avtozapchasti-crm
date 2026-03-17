@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
-import { useClients, useCreateClient, useUpdateClient, useDeleteClient } from "@/lib/api";
+import { useClients, useCreateClient, useUpdateClient, useDeleteClient, useMe } from "@/lib/api";
 import { Plus, Search, Phone, Car, Edit2, Trash2, User, Building2, AlertTriangle, Lock, ChevronRight, Mail } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
+import { RequestDeleteModal } from "@/components/RequestDeleteModal";
 import PhoneInput from "@/components/PhoneInput";
 
 const TYPE_LABEL: Record<string, string> = { retail: "Розница", wholesale: "Опт", online: "Интернет" };
@@ -20,6 +21,8 @@ export default function ClientsPage() {
   const [form, setForm] = useState({ name: "", type: "retail", comment: "", noOrder: false, prepaymentOnly: false, phones: [{ phone: "", label: "Основной" }], emails: [] as any[] });
   const { toast } = useToast();
 
+  const { data: user } = useMe();
+  const isAdmin = (user as any)?.role === "admin";
   const { data, isLoading, refetch } = useClients({ search: search || undefined, type: type || undefined, page });
   const createMut = useCreateClient();
   const updateMut = useUpdateClient();
@@ -222,14 +225,23 @@ export default function ClientsPage() {
           </div>
         </div>
       )}
-      <DeleteConfirmModal
-        entityType="client"
-        entityId={deleteTarget?.id ?? null}
-        entityName={deleteTarget?.name ?? ""}
-        isDeleting={deleteMut.isPending}
-        onClose={() => setDeleteTarget(null)}
-        onDelete={handleConfirmDelete}
-      />
+      {deleteTarget && (isAdmin ? (
+        <DeleteConfirmModal
+          entityType="client"
+          entityId={deleteTarget.id}
+          entityName={deleteTarget.name}
+          isDeleting={deleteMut.isPending}
+          onClose={() => setDeleteTarget(null)}
+          onDelete={handleConfirmDelete}
+        />
+      ) : (
+        <RequestDeleteModal
+          entityType="client"
+          entityId={deleteTarget.id}
+          entityDescription={deleteTarget.name}
+          onClose={() => setDeleteTarget(null)}
+        />
+      ))}
     </div>
   );
 }

@@ -6,7 +6,7 @@ import {
   trashItemsTable,
 } from "@workspace/db/schema";
 import { eq, ilike, sql, and, isNull, or, desc, ne, notInArray } from "drizzle-orm";
-import { requireAuth } from "../middlewares/auth.js";
+import { requireAuth, requireRole } from "../middlewares/auth.js";
 
 const router = Router();
 
@@ -183,7 +183,7 @@ router.get("/products/:id/linked-documents", requireAuth, async (req, res) => {
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 
-router.delete("/products/:id", requireAuth, async (req, res) => {
+router.delete("/products/:id", requireAuth, requireRole("admin"), async (req, res) => {
   const user = (req as any).currentUser;
   try {
     const id = parseInt(req.params.id);
@@ -448,7 +448,7 @@ router.get("/receipts/:id/linked-documents", requireAuth, async (req, res) => {
 });
 
 // ── Delete receipt ──────────────────────────────────────────────
-router.delete("/receipts/:id", requireAuth, async (req, res) => {
+router.delete("/receipts/:id", requireAuth, requireRole("admin"), async (req, res) => {
   const user = (req as any).currentUser;
   try {
     const id = parseInt(req.params.id);
@@ -474,7 +474,7 @@ router.get("/writeoffs/:id/linked-documents", requireAuth, async (_req, res) => 
 });
 
 // ── Delete writeoff (stock movement) ──────────────────────────────────────────────
-router.delete("/writeoffs/:id", requireAuth, async (req, res) => {
+router.delete("/writeoffs/:id", requireAuth, requireRole("admin"), async (req, res) => {
   const user = (req as any).currentUser;
   try {
     const id = parseInt(req.params.id);

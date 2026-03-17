@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { useProducts, useCreateProduct, useUpdateProduct, useDeleteProduct, useUnits } from "@/lib/api";
+import { useProducts, useCreateProduct, useUpdateProduct, useDeleteProduct, useUnits, useMe } from "@/lib/api";
 import { Plus, Search, Edit2, Trash2, Package, AlertTriangle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
+import { RequestDeleteModal } from "@/components/RequestDeleteModal";
 
 const fmt = (n: any) => Number(n || 0).toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -14,6 +15,8 @@ export default function ProductsPage() {
   const [form, setForm] = useState({ article: "", brand: "", name: "", unitId: "", description: "", retailPrice: "", costPrice: "" });
   const { toast } = useToast();
 
+  const { data: user } = useMe();
+  const isAdmin = (user as any)?.role === "admin";
   const { data, isLoading, refetch } = useProducts({ search: search || undefined });
   const { data: units } = useUnits();
   const createMut = useCreateProduct();
@@ -148,14 +151,23 @@ export default function ProductsPage() {
           </div>
         </div>
       )}
-      <DeleteConfirmModal
-        entityType="product"
-        entityId={deleteTarget?.id ?? null}
-        entityName={deleteTarget?.name ?? ""}
-        isDeleting={deleteMut.isPending}
-        onClose={() => setDeleteTarget(null)}
-        onDelete={handleConfirmDelete}
-      />
+      {deleteTarget && (isAdmin ? (
+        <DeleteConfirmModal
+          entityType="product"
+          entityId={deleteTarget.id}
+          entityName={deleteTarget.name}
+          isDeleting={deleteMut.isPending}
+          onClose={() => setDeleteTarget(null)}
+          onDelete={handleConfirmDelete}
+        />
+      ) : (
+        <RequestDeleteModal
+          entityType="product"
+          entityId={deleteTarget.id}
+          entityDescription={deleteTarget.name}
+          onClose={() => setDeleteTarget(null)}
+        />
+      ))}
     </div>
   );
 }

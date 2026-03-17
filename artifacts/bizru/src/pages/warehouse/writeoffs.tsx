@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { apiGet, apiPost, useDeleteWriteoff } from "@/lib/api";
+import { apiGet, apiPost, useDeleteWriteoff, useMe } from "@/lib/api";
 import { Plus, Trash2, Search, Package, Minus } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
+import { RequestDeleteModal } from "@/components/RequestDeleteModal";
 
 function useWriteoffs(page: number) {
   return useQuery({ queryKey: ["writeoffs", page], queryFn: () => apiGet("/writeoffs", {page, limit:30}) });
@@ -45,6 +46,8 @@ export default function WriteoffsPage() {
   const [showDropdown, setShowDropdown] = useState(false);
   const { toast } = useToast();
 
+  const { data: user } = useMe();
+  const isAdmin = (user as any)?.role === "admin";
   const { data: writeoffs, isLoading, refetch } = useWriteoffs(page);
   const { data: warehouseList = [] } = useWarehouses();
   const { data: searchResult } = useProductSearch(productSearch);
@@ -227,14 +230,23 @@ export default function WriteoffsPage() {
           </div>
         </div>
       )}
-      <DeleteConfirmModal
-        entityType="writeoff"
-        entityId={deleteTarget?.id ?? null}
-        entityName={deleteTarget?.name ?? ""}
-        isDeleting={deleteMut.isPending}
-        onClose={() => setDeleteTarget(null)}
-        onDelete={handleConfirmDelete}
-      />
+      {deleteTarget && (isAdmin ? (
+        <DeleteConfirmModal
+          entityType="writeoff"
+          entityId={deleteTarget.id}
+          entityName={deleteTarget.name}
+          isDeleting={deleteMut.isPending}
+          onClose={() => setDeleteTarget(null)}
+          onDelete={handleConfirmDelete}
+        />
+      ) : (
+        <RequestDeleteModal
+          entityType="writeoff"
+          entityId={deleteTarget.id}
+          entityDescription={deleteTarget.name}
+          onClose={() => setDeleteTarget(null)}
+        />
+      ))}
     </div>
   );
 }

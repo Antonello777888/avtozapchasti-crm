@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { useReceipts, useCreateReceipt, usePostReceipt, useSuppliers, useWarehouses, useProducts, useDeleteReceipt } from "@/lib/api";
+import { useReceipts, useCreateReceipt, usePostReceipt, useSuppliers, useWarehouses, useProducts, useDeleteReceipt, useMe } from "@/lib/api";
 import { Plus, Send, Search, FileText, Trash2 } from "lucide-react";
 import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
+import { RequestDeleteModal } from "@/components/RequestDeleteModal";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
 import { useToast } from "@/hooks/use-toast";
@@ -15,6 +16,8 @@ const STATUS_LABEL: Record<string, { label: string; color: string }> = {
 const fmt = (n: any) => Number(n || 0).toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export default function ReceiptsPage() {
+  const { data: user } = useMe();
+  const isAdmin = (user as any)?.role === "admin";
   const { data, isLoading, refetch } = useReceipts();
   const { data: suppliersData } = useSuppliers();
   const { data: warehouses } = useWarehouses();
@@ -222,14 +225,23 @@ export default function ReceiptsPage() {
           </div>
         </div>
       )}
-      <DeleteConfirmModal
-        entityType="receipt"
-        entityId={deleteTarget?.id ?? null}
-        entityName={deleteTarget?.name ?? ""}
-        isDeleting={deleteMut.isPending}
-        onClose={() => setDeleteTarget(null)}
-        onDelete={handleConfirmDelete}
-      />
+      {deleteTarget && (isAdmin ? (
+        <DeleteConfirmModal
+          entityType="receipt"
+          entityId={deleteTarget.id}
+          entityName={deleteTarget.name}
+          isDeleting={deleteMut.isPending}
+          onClose={() => setDeleteTarget(null)}
+          onDelete={handleConfirmDelete}
+        />
+      ) : (
+        <RequestDeleteModal
+          entityType="receipt"
+          entityId={deleteTarget.id}
+          entityDescription={deleteTarget.name}
+          onClose={() => setDeleteTarget(null)}
+        />
+      ))}
     </div>
   );
 }
