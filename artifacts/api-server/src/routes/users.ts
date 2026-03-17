@@ -50,6 +50,10 @@ router.post("/users", requireAuth, requireRole("admin"), async (req, res) => {
 router.put("/users/:id", requireAuth, requireRole("admin"), async (req, res) => {
   const id = parseInt(req.params.id);
   const { name, email, role, isActive, salaryPercent, password } = req.body;
+  const currentUser = (req as any).currentUser;
+  if (isActive === false && currentUser.id === id) {
+    return res.status(400).json({ error: "Cannot deactivate yourself" });
+  }
   try {
     const updateData: Record<string, unknown> = {};
     if (name !== undefined) updateData.name = name;

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useUsers, useCreateUser, useUpdateUser, useDeleteUser } from "@/lib/api";
+import { useUsers, useCreateUser, useUpdateUser, useDeleteUser, useMe } from "@/lib/api";
 import { Users, Plus, Pencil, Trash2, X, Check } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
@@ -10,6 +10,7 @@ const ROLE_LABELS: Record<string, string> = {
 
 export default function UsersPage() {
   const { data: users, isLoading, refetch } = useUsers();
+  const { data: me } = useMe();
   const createMut = useCreateUser();
   const updateMut = useUpdateUser();
   const deleteMut = useDeleteUser();
@@ -50,13 +51,27 @@ export default function UsersPage() {
     }
   }
 
+  const currentUserId = (me as any)?.id;
+
   async function handleToggle(u: any) {
+    if (u.id === currentUserId) {
+      toast({ title: "Нельзя деактивировать себя", description: "Выйдите из системы или попросите другого администратора.", variant: "destructive" });
+      return;
+    }
     try {
       await updateMut.mutateAsync({ id: u.id, data: { isActive: !u.isActive } });
       refetch();
     } catch (e: any) {
       toast({ title: "Ошибка", description: e.message, variant: "destructive" });
     }
+  }
+
+  async function handleDelete(u: any) {
+    if (u.id === currentUserId) {
+      toast({ title: "Нельзя удалить себя", description: "Вы не можете удалить свою учётную запись.", variant: "destructive" });
+      return;
+    }
+    deleteMut.mutate(u.id, { onSuccess: () => refetch() });
   }
 
   return (
@@ -91,29 +106,47 @@ export default function UsersPage() {
                 <p className="text-muted-foreground">Пользователей нет</p>
               </td></tr>
             )}
-            {userList.map((u: any) => (
-              <tr key={u.id} className="border-b border-border last:border-0 hover:bg-muted/20">
-                <td className="px-4 py-3 font-medium">{u.name}</td>
-                <td className="px-4 py-3 text-muted-foreground">{u.email}</td>
-                <td className="px-4 py-3">
-                  <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-secondary text-secondary-foreground">
-                    {ROLE_LABELS[u.role] ?? u.role}
-                  </span>
-                </td>
-                <td className="px-4 py-3 text-right">{u.salaryPercent}%</td>
-                <td className="px-4 py-3">
-                  <button onClick={() => handleToggle(u)} className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${u.isActive ? "bg-emerald-100 text-emerald-700" : "bg-gray-100 text-gray-500"}`}>
-                    {u.isActive ? <><Check size={10} /> Активен</> : <><X size={10} /> Отключён</>}
-                  </button>
-                </td>
-                <td className="px-4 py-3">
-                  <div className="flex gap-1 justify-end">
-                    <button onClick={() => openEdit(u)} className="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground"><Pencil size={14} /></button>
-                    <button onClick={() => deleteMut.mutate(u.id, { onSuccess: () => refetch() })} className="p-1.5 rounded hover:bg-destructive/10 text-muted-foreground hover:text-destructive"><Trash2 size={14} /></button>
-                  </div>
-                </td>
-              </tr>
-            ))}
+            {userList.map((u: any) => {
+              const isSelf = u.id === currentUserId;
+              return (
+                <tr key={u.id} className={`border-b border-border last:border-0 hover:bg-muted/20 ${isSelf ? "bg-primary/5" : ""}`}>
+                  <td className="px-4 py-3 font-medium">
+                    {u.name}
+                    {isSelf && <span className="ml-2 text-xs text-primary font-normal">(вы)</span>}
+                  </td>
+                  <td className="px-4 py-3 text-muted-foreground">{u.email}</td>
+                  <td className="px-4 py-3">
+                    <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-secondary text-secondary-foreground">
+                      {ROLE_LABELS[u.role] ?? u.role}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-right">{u.salaryPercent}%</td>
+                  <td className="px-4 py-3">
+                    <button
+                      onClick={() => handleToggle(u)}
+                      disabled={isSelf}
+                      title={isSelf ? "Нельзя деактивировать себя" : undefined}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium transition-opacity ${isSelf ? "opacity-40 cursor-not-allowed" : ""} ${u.isActive ? "bg-emerald-100 text-emerald-700" : "bg-gray-100 text-gray-500"}`}
+                    >
+                      {u.isActive ? <><Check size={10} /> Активен</> : <><X size={10} /> Отключён</>}
+                    </button>
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex gap-1 justify-end">
+                      <button onClick={() => openEdit(u)} className="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground"><Pencil size={14} /></button>
+                      <button
+                        onClick={() => handleDelete(u)}
+                        disabled={isSelf}
+                        title={isSelf ? "Нельзя удалить себя" : undefined}
+                        className={`p-1.5 rounded hover:bg-destructive/10 text-muted-foreground hover:text-destructive ${isSelf ? "opacity-40 cursor-not-allowed pointer-events-none" : ""}`}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
