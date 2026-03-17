@@ -122,6 +122,33 @@ export function useDeleteClient() {
   const qc = useQueryClient();
   return useMutation({ mutationFn: ({ id, cascade }: { id: number; cascade?: boolean }) => del<any>(`/clients/${id}${cascade ? "?cascade=true" : ""}`), onSuccess: () => { qc.invalidateQueries({ queryKey: ["clients"] }); qc.invalidateQueries({ queryKey: ["dashboard"] }); } });
 }
+export function useBulkDeleteClients() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (ids: number[]) => apiFetch<any>(apiUrl("/clients/bulk"), { method: "DELETE", body: JSON.stringify({ ids }) }), onSuccess: () => { qc.invalidateQueries({ queryKey: ["clients"] }); qc.invalidateQueries({ queryKey: ["dashboard"] }); } });
+}
+export async function downloadClientTemplate() {
+  const token = localStorage.getItem("auth_token");
+  const res = await fetch(apiUrl("/clients/template"), { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (!res.ok) throw new Error("Ошибка загрузки шаблона");
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a"); a.href = url; a.download = "clients_template.xlsx"; a.click(); URL.revokeObjectURL(url);
+}
+export async function exportClients() {
+  const token = localStorage.getItem("auth_token");
+  const res = await fetch(apiUrl("/clients/export"), { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (!res.ok) throw new Error("Ошибка экспорта");
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a"); a.href = url; a.download = "clients_export.xlsx"; a.click(); URL.revokeObjectURL(url);
+}
+export async function importClients(file: File): Promise<{ created: number; skipped: number }> {
+  const token = localStorage.getItem("auth_token");
+  const fd = new FormData(); fd.append("file", file);
+  const res = await fetch(apiUrl("/clients/import"), { method: "POST", headers: token ? { Authorization: `Bearer ${token}` } : {}, body: fd });
+  if (!res.ok) { const t = await res.text(); throw new Error(t || "Ошибка импорта"); }
+  return res.json();
+}
 
 // ── Suppliers ──────────────────────────────────────────────
 export function useSuppliers(params?: Record<string, any>) {
@@ -158,6 +185,33 @@ export function useUpdateProduct() {
 export function useDeleteProduct() {
   const qc = useQueryClient();
   return useMutation({ mutationFn: ({ id }: { id: number; cascade?: boolean }) => del<any>(`/products/${id}`), onSuccess: () => { qc.invalidateQueries({ queryKey: ["products"] }); qc.invalidateQueries({ queryKey: ["dashboard"] }); } });
+}
+export function useBulkDeleteProducts() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (ids: number[]) => apiFetch<any>(apiUrl("/products/bulk"), { method: "DELETE", body: JSON.stringify({ ids }) }), onSuccess: () => { qc.invalidateQueries({ queryKey: ["products"] }); qc.invalidateQueries({ queryKey: ["dashboard"] }); } });
+}
+export async function downloadProductTemplate() {
+  const token = localStorage.getItem("auth_token");
+  const res = await fetch(apiUrl("/products/template"), { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (!res.ok) throw new Error("Ошибка загрузки шаблона");
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a"); a.href = url; a.download = "products_template.xlsx"; a.click(); URL.revokeObjectURL(url);
+}
+export async function exportProducts() {
+  const token = localStorage.getItem("auth_token");
+  const res = await fetch(apiUrl("/products/export"), { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (!res.ok) throw new Error("Ошибка экспорта");
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a"); a.href = url; a.download = "products_export.xlsx"; a.click(); URL.revokeObjectURL(url);
+}
+export async function importProducts(file: File): Promise<{ created: number; skipped: number }> {
+  const token = localStorage.getItem("auth_token");
+  const fd = new FormData(); fd.append("file", file);
+  const res = await fetch(apiUrl("/products/import"), { method: "POST", headers: token ? { Authorization: `Bearer ${token}` } : {}, body: fd });
+  if (!res.ok) { const t = await res.text(); throw new Error(t || "Ошибка импорта"); }
+  return res.json();
 }
 
 // ── Warehouse ──────────────────────────────────────────────

@@ -11,6 +11,7 @@ export const clientsTable = pgTable("clients", {
   noOrder: boolean("no_order").notNull().default(false),
   prepaymentOnly: boolean("prepayment_only").notNull().default(false),
   createdBy: integer("created_by").references(() => usersTable.id, { onDelete: "set null" }),
+  importedAt: timestamp("imported_at"),
   deletedAt: timestamp("deleted_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),

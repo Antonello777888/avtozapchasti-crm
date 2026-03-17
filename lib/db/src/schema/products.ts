@@ -14,6 +14,7 @@ export const productsTable = pgTable("products", {
   comment: text("comment"),
   minStock: numeric("min_stock", { precision: 12, scale: 3 }).default("0"),
   createdBy: integer("created_by").references(() => usersTable.id, { onDelete: "set null" }),
+  importedAt: timestamp("imported_at"),
   deletedAt: timestamp("deleted_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),

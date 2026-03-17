@@ -1,6 +1,6 @@
-import { useState } from "react";
-import { useProducts, useCreateProduct, useUpdateProduct, useDeleteProduct, useUnits, useMe } from "@/lib/api";
-import { Plus, Search, Edit2, Trash2, Package, AlertTriangle } from "lucide-react";
+import { useRef, useState } from "react";
+import { useProducts, useCreateProduct, useUpdateProduct, useDeleteProduct, useUnits, useMe, useBulkDeleteProducts, downloadProductTemplate, exportProducts, importProducts } from "@/lib/api";
+import { Plus, Search, Edit2, Trash2, Package, CheckSquare, Square, X, Download, Upload, FileDown } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
 import { RequestDeleteModal } from "@/components/RequestDeleteModal";
@@ -13,6 +13,11 @@ export default function ProductsPage() {
   const [editProduct, setEditProduct] = useState<any>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
   const [form, setForm] = useState({ article: "", brand: "", name: "", unitId: "", description: "", retailPrice: "", costPrice: "" });
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [bulkDeleteConfirm, setBulkDeleteConfirm] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
 
   const { data: user } = useMe();
@@ -22,9 +27,22 @@ export default function ProductsPage() {
   const createMut = useCreateProduct();
   const updateMut = useUpdateProduct();
   const deleteMut = useDeleteProduct();
+  const bulkDeleteMut = useBulkDeleteProducts();
 
   const products = data?.data ?? [];
   const total = data?.total ?? 0;
+
+  const allSelected = products.length > 0 && products.every((p: any) => selected.has(p.id));
+  const someSelected = selected.size > 0;
+
+  function toggleSelect(id: number) {
+    setSelected(prev => { const next = new Set(prev); next.has(id) ? next.delete(id) : next.add(id); return next; });
+  }
+  function toggleAll() {
+    if (allSelected) setSelected(new Set());
+    else setSelected(new Set(products.map((p: any) => p.id)));
+  }
+  function clearSelection() { setSelected(new Set()); }
 
   function openCreate() {
     setForm({ article: "", brand: "", name: "", unitId: (units?.[0]?.id || ""), description: "", retailPrice: "", costPrice: "" });
@@ -55,6 +73,41 @@ export default function ProductsPage() {
     } catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
   }
 
+  async function handleBulkDelete() {
+    try {
+      const ids = Array.from(selected);
+      await bulkDeleteMut.mutateAsync(ids);
+      toast({ title: `Удалено товаров: ${ids.length}` });
+      setSelected(new Set());
+      setBulkDeleteConfirm(false);
+      refetch();
+    } catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
+  }
+
+  async function handleExport() {
+    setExporting(true);
+    try { await exportProducts(); toast({ title: "Экспорт выполнен" }); }
+    catch (e: any) { toast({ title: "Ошибка экспорта", description: e.message, variant: "destructive" }); }
+    finally { setExporting(false); }
+  }
+
+  async function handleTemplate() {
+    try { await downloadProductTemplate(); }
+    catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
+  }
+
+  async function handleImport(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImporting(true);
+    try {
+      const result = await importProducts(file);
+      toast({ title: `Импортировано: ${result.created} товаров${result.skipped ? `, пропущено: ${result.skipped}` : ""}` });
+      refetch();
+    } catch (e: any) { toast({ title: "Ошибка импорта", description: e.message, variant: "destructive" }); }
+    finally { setImporting(false); if (fileInputRef.current) fileInputRef.current.value = ""; }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
@@ -62,56 +115,121 @@ export default function ProductsPage() {
           <h1 className="text-2xl font-bold">Товары</h1>
           <p className="text-sm text-muted-foreground mt-1">Всего: {total}</p>
         </div>
-        <button onClick={openCreate} className="flex items-center gap-2 bg-primary text-primary-foreground px-4 py-2 rounded-lg hover:bg-primary/90 text-sm font-medium">
-          <Plus size={16} /> Добавить товар
-        </button>
+        <div className="flex items-center gap-2">
+          <button onClick={handleTemplate} title="Скачать шаблон" className="flex items-center gap-1.5 px-3 py-2 text-sm border border-border rounded-lg hover:bg-muted text-muted-foreground">
+            <FileDown size={15} /> Шаблон
+          </button>
+          <button onClick={() => fileInputRef.current?.click()} disabled={importing} className="flex items-center gap-1.5 px-3 py-2 text-sm border border-border rounded-lg hover:bg-muted text-muted-foreground disabled:opacity-50">
+            <Upload size={15} /> {importing ? "Импорт..." : "Импорт"}
+          </button>
+          <input ref={fileInputRef} type="file" accept=".xlsx,.xls" className="hidden" onChange={handleImport} />
+          <button onClick={handleExport} disabled={exporting} className="flex items-center gap-1.5 px-3 py-2 text-sm border border-border rounded-lg hover:bg-muted text-muted-foreground disabled:opacity-50">
+            <Download size={15} /> {exporting ? "..." : "Экспорт"}
+          </button>
+          <button onClick={openCreate} className="flex items-center gap-2 bg-primary text-primary-foreground px-4 py-2 rounded-lg hover:bg-primary/90 text-sm font-medium">
+            <Plus size={16} /> Добавить товар
+          </button>
+        </div>
       </div>
 
-      <div className="relative max-w-sm">
-        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-        <input className="w-full pl-9 pr-4 py-2 text-sm border border-border rounded-lg bg-background" placeholder="Артикул, бренд или название..." value={search} onChange={e => setSearch(e.target.value)} />
+      <div className="flex gap-3 items-center">
+        <div className="relative flex-1 max-w-sm">
+          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <input className="w-full pl-9 pr-4 py-2 text-sm border border-border rounded-lg bg-background" placeholder="Артикул, бренд или название..." value={search} onChange={e => setSearch(e.target.value)} />
+        </div>
       </div>
+
+      {/* Bulk action bar */}
+      {someSelected && (
+        <div className="flex items-center gap-3 bg-primary/5 border border-primary/20 rounded-xl px-4 py-3">
+          <span className="text-sm font-medium">Выбрано: {selected.size}</span>
+          <button onClick={clearSelection} className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+            <X size={12} /> Снять
+          </button>
+          <div className="flex-1" />
+          {isAdmin ? (
+            <button onClick={() => setBulkDeleteConfirm(true)} className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-destructive text-destructive-foreground rounded-lg hover:bg-destructive/90">
+              <Trash2 size={14} /> Удалить выбранных ({selected.size})
+            </button>
+          ) : (
+            <span className="text-xs text-muted-foreground">Массовое удаление доступно только администратору</span>
+          )}
+        </div>
+      )}
 
       <div className="border border-border rounded-xl overflow-hidden bg-card shadow-sm">
         <table className="w-full text-sm">
           <thead className="bg-muted/50 border-b border-border">
             <tr>
+              <th className="px-4 py-3 w-10">
+                <button onClick={toggleAll} className="text-muted-foreground hover:text-foreground">
+                  {allSelected ? <CheckSquare size={16} className="text-primary" /> : <Square size={16} />}
+                </button>
+              </th>
               <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Артикул</th>
               <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Бренд</th>
               <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Название</th>
               <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Ед.</th>
               <th className="text-right px-4 py-3 font-semibold text-muted-foreground">Цена прод.</th>
               <th className="text-right px-4 py-3 font-semibold text-muted-foreground">Себест.</th>
-              <th className="w-20 px-4 py-3"></th>
+              <th className="w-24 px-4 py-3"></th>
             </tr>
           </thead>
           <tbody>
-            {isLoading && <tr><td colSpan={7} className="text-center py-12 text-muted-foreground">Загрузка...</td></tr>}
+            {isLoading && <tr><td colSpan={8} className="text-center py-12 text-muted-foreground">Загрузка...</td></tr>}
             {!isLoading && products.length === 0 && (
-              <tr><td colSpan={7} className="text-center py-16">
+              <tr><td colSpan={8} className="text-center py-16">
                 <Package size={40} className="mx-auto opacity-20 mb-3 text-muted-foreground" />
                 <p className="text-muted-foreground">Товаров нет</p>
               </td></tr>
             )}
-            {products.map((p: any) => (
-              <tr key={p.id} className="border-b border-border last:border-0 hover:bg-muted/20">
-                <td className="px-4 py-3 font-mono text-xs">{p.article || "—"}</td>
-                <td className="px-4 py-3 font-medium">{p.brand || "—"}</td>
-                <td className="px-4 py-3">{p.name}</td>
-                <td className="px-4 py-3 text-muted-foreground">{p.unitName || "шт"}</td>
-                <td className="px-4 py-3 text-right font-mono">{p.retailPrice ? `${fmt(p.retailPrice)} ₽` : "—"}</td>
-                <td className="px-4 py-3 text-right font-mono text-muted-foreground">{p.costPrice ? `${fmt(p.costPrice)} ₽` : "—"}</td>
-                <td className="px-4 py-3">
-                  <div className="flex gap-1.5 justify-end">
-                    <button onClick={() => openEdit(p)} className="p-1.5 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-lg"><Edit2 size={14} /></button>
-                    <button onClick={() => setDeleteTarget({ id: p.id, name: p.name })} className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg"><Trash2 size={14} /></button>
-                  </div>
-                </td>
-              </tr>
-            ))}
+            {products.map((p: any) => {
+              const isSelected = selected.has(p.id);
+              return (
+                <tr key={p.id} className={`border-b border-border last:border-0 transition-colors ${isSelected ? "bg-primary/5" : "hover:bg-muted/20"}`}>
+                  <td className="px-4 py-3">
+                    <button onClick={() => toggleSelect(p.id)} className="text-muted-foreground hover:text-foreground">
+                      {isSelected ? <CheckSquare size={16} className="text-primary" /> : <Square size={16} />}
+                    </button>
+                  </td>
+                  <td className="px-4 py-3 font-mono text-xs">{p.article || "—"}</td>
+                  <td className="px-4 py-3 font-medium">{p.brand || "—"}</td>
+                  <td className="px-4 py-3">
+                    <span>{p.name}</span>
+                    {p.importedAt && <span className="ml-2 text-xs px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 font-medium">Импорт</span>}
+                  </td>
+                  <td className="px-4 py-3 text-muted-foreground">{p.unitName || "шт"}</td>
+                  <td className="px-4 py-3 text-right font-mono">{p.retailPrice ? `${fmt(p.retailPrice)} ₽` : "—"}</td>
+                  <td className="px-4 py-3 text-right font-mono text-muted-foreground">{p.costPrice ? `${fmt(p.costPrice)} ₽` : "—"}</td>
+                  <td className="px-4 py-3">
+                    <div className="flex gap-1.5 justify-end">
+                      <button onClick={() => openEdit(p)} className="p-1.5 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-lg"><Edit2 size={14} /></button>
+                      <button onClick={() => setDeleteTarget({ id: p.id, name: p.name })} className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg"><Trash2 size={14} /></button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
+
+      {/* Bulk delete confirmation */}
+      {bulkDeleteConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/40" onClick={() => setBulkDeleteConfirm(false)} />
+          <div className="relative bg-background rounded-xl shadow-2xl w-full max-w-sm p-6 space-y-4">
+            <h2 className="text-lg font-bold text-destructive">Удалить {selected.size} товаров?</h2>
+            <p className="text-sm text-muted-foreground">Все выбранные товары будут перемещены в корзину. Действие можно отменить в течение 30 дней.</p>
+            <div className="flex justify-end gap-3">
+              <button onClick={() => setBulkDeleteConfirm(false)} className="px-4 py-2 text-sm border border-border rounded-lg hover:bg-muted">Отмена</button>
+              <button onClick={handleBulkDelete} disabled={bulkDeleteMut.isPending} className="px-4 py-2 text-sm bg-destructive text-destructive-foreground rounded-lg hover:bg-destructive/90 disabled:opacity-50">
+                {bulkDeleteMut.isPending ? "Удаление..." : "Удалить"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {modal !== "none" && (
         <div className="fixed inset-0 z-50 flex items-center justify-center">

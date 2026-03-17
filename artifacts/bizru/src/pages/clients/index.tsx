@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useLocation } from "wouter";
-import { useClients, useCreateClient, useUpdateClient, useDeleteClient, useMe } from "@/lib/api";
-import { Plus, Search, Phone, Car, Edit2, Trash2, User, Building2, AlertTriangle, Lock, ChevronRight, Mail } from "lucide-react";
+import { useClients, useCreateClient, useUpdateClient, useDeleteClient, useMe, useBulkDeleteClients, downloadClientTemplate, exportClients, importClients } from "@/lib/api";
+import { Plus, Search, Phone, Car, Edit2, Trash2, User, Building2, AlertTriangle, Lock, ChevronRight, Mail, Download, Upload, FileDown, CheckSquare, Square, X } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
 import { RequestDeleteModal } from "@/components/RequestDeleteModal";
@@ -19,6 +19,11 @@ export default function ClientsPage() {
   const [editClient, setEditClient] = useState<any>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
   const [form, setForm] = useState({ name: "", type: "retail", comment: "", noOrder: false, prepaymentOnly: false, phones: [{ phone: "", label: "Основной" }], emails: [] as any[] });
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [bulkDeleteConfirm, setBulkDeleteConfirm] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
 
   const { data: user } = useMe();
@@ -27,9 +32,22 @@ export default function ClientsPage() {
   const createMut = useCreateClient();
   const updateMut = useUpdateClient();
   const deleteMut = useDeleteClient();
+  const bulkDeleteMut = useBulkDeleteClients();
 
   const clients = data?.data ?? [];
   const total = data?.total ?? 0;
+
+  const allSelected = clients.length > 0 && clients.every((c: any) => selected.has(c.id));
+  const someSelected = selected.size > 0;
+
+  function toggleSelect(id: number) {
+    setSelected(prev => { const next = new Set(prev); next.has(id) ? next.delete(id) : next.add(id); return next; });
+  }
+  function toggleAll() {
+    if (allSelected) setSelected(new Set());
+    else setSelected(new Set(clients.map((c: any) => c.id)));
+  }
+  function clearSelection() { setSelected(new Set()); }
 
   function openCreate() { setForm({ name: "", type: "retail", comment: "", noOrder: false, prepaymentOnly: false, phones: [{ phone: "", label: "Основной" }], emails: [] }); setModal("create"); }
   function openEdit(c: any) {
@@ -62,6 +80,41 @@ export default function ClientsPage() {
     } catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
   }
 
+  async function handleBulkDelete() {
+    try {
+      const ids = Array.from(selected);
+      await bulkDeleteMut.mutateAsync(ids);
+      toast({ title: `Удалено клиентов: ${ids.length}` });
+      setSelected(new Set());
+      setBulkDeleteConfirm(false);
+      refetch();
+    } catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
+  }
+
+  async function handleExport() {
+    setExporting(true);
+    try { await exportClients(); toast({ title: "Экспорт выполнен" }); }
+    catch (e: any) { toast({ title: "Ошибка экспорта", description: e.message, variant: "destructive" }); }
+    finally { setExporting(false); }
+  }
+
+  async function handleTemplate() {
+    try { await downloadClientTemplate(); }
+    catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
+  }
+
+  async function handleImport(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImporting(true);
+    try {
+      const result = await importClients(file);
+      toast({ title: `Импортировано: ${result.created} клиентов${result.skipped ? `, пропущено: ${result.skipped}` : ""}` });
+      refetch();
+    } catch (e: any) { toast({ title: "Ошибка импорта", description: e.message, variant: "destructive" }); }
+    finally { setImporting(false); if (fileInputRef.current) fileInputRef.current.value = ""; }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
@@ -69,13 +122,28 @@ export default function ClientsPage() {
           <h1 className="text-2xl font-bold">Клиенты</h1>
           <p className="text-sm text-muted-foreground mt-1">Всего: {total}</p>
         </div>
-        <button onClick={openCreate} className="flex items-center gap-2 bg-primary text-primary-foreground px-4 py-2 rounded-lg hover:bg-primary/90 text-sm font-medium">
-          <Plus size={16} /> Новый клиент
-        </button>
+        <div className="flex items-center gap-2">
+          <button onClick={handleTemplate} title="Скачать шаблон" className="flex items-center gap-1.5 px-3 py-2 text-sm border border-border rounded-lg hover:bg-muted text-muted-foreground">
+            <FileDown size={15} /> Шаблон
+          </button>
+          <button onClick={() => fileInputRef.current?.click()} disabled={importing} className="flex items-center gap-1.5 px-3 py-2 text-sm border border-border rounded-lg hover:bg-muted text-muted-foreground disabled:opacity-50">
+            <Upload size={15} /> {importing ? "Импорт..." : "Импорт"}
+          </button>
+          <input ref={fileInputRef} type="file" accept=".xlsx,.xls" className="hidden" onChange={handleImport} />
+          <button onClick={handleExport} disabled={exporting} className="flex items-center gap-1.5 px-3 py-2 text-sm border border-border rounded-lg hover:bg-muted text-muted-foreground disabled:opacity-50">
+            <Download size={15} /> {exporting ? "..." : "Экспорт"}
+          </button>
+          <button onClick={openCreate} className="flex items-center gap-2 bg-primary text-primary-foreground px-4 py-2 rounded-lg hover:bg-primary/90 text-sm font-medium">
+            <Plus size={16} /> Новый клиент
+          </button>
+        </div>
       </div>
 
-      {/* Filters */}
-      <div className="flex gap-3">
+      {/* Filters + select all */}
+      <div className="flex gap-3 items-center">
+        <button onClick={toggleAll} title={allSelected ? "Снять выбор" : "Выбрать всех"} className="p-2 rounded-lg border border-border hover:bg-muted text-muted-foreground">
+          {allSelected ? <CheckSquare size={16} className="text-primary" /> : <Square size={16} />}
+        </button>
         <div className="relative flex-1 min-w-48">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <input className="w-full pl-9 pr-4 py-2 text-sm border border-border rounded-lg bg-background focus:outline-none focus:ring-2 focus:ring-primary/30"
@@ -90,6 +158,24 @@ export default function ClientsPage() {
         </select>
       </div>
 
+      {/* Bulk action bar */}
+      {someSelected && (
+        <div className="flex items-center gap-3 bg-primary/5 border border-primary/20 rounded-xl px-4 py-3">
+          <span className="text-sm font-medium">Выбрано: {selected.size}</span>
+          <button onClick={clearSelection} className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+            <X size={12} /> Снять
+          </button>
+          <div className="flex-1" />
+          {isAdmin ? (
+            <button onClick={() => setBulkDeleteConfirm(true)} className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-destructive text-destructive-foreground rounded-lg hover:bg-destructive/90">
+              <Trash2 size={14} /> Удалить выбранных ({selected.size})
+            </button>
+          ) : (
+            <span className="text-xs text-muted-foreground">Массовое удаление доступно только администратору</span>
+          )}
+        </div>
+      )}
+
       {/* Grid */}
       {isLoading ? (
         <div className="text-center py-12 text-muted-foreground">Загрузка...</div>
@@ -100,76 +186,103 @@ export default function ClientsPage() {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {clients.map((c: any) => (
-            <div key={c.id} className="border border-border rounded-xl bg-card shadow-sm hover:shadow-md transition-all hover:border-primary/30 group cursor-pointer"
-              onClick={() => navigate(`/clients/${c.id}`)}>
-              <div className="p-5">
-                <div className="flex items-start justify-between mb-3">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary">
-                      {c.type === "wholesale" ? <Building2 size={18} /> : <User size={18} />}
-                    </div>
-                    <div>
-                      <div className="font-semibold text-sm group-hover:text-primary transition-colors">{c.name}</div>
-                      <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
-                        <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${TYPE_COLOR[c.type] || "bg-gray-100 text-gray-600"}`}>
-                          {TYPE_LABEL[c.type] || c.type}
-                        </span>
-                        {c.noOrder && <span className="text-xs px-1.5 py-0.5 rounded-full bg-red-100 text-red-700 font-medium flex items-center gap-0.5"><AlertTriangle size={10} /> Нет заказов</span>}
-                        {c.prepaymentOnly && <span className="text-xs px-1.5 py-0.5 rounded-full bg-orange-100 text-orange-700 font-medium flex items-center gap-0.5"><Lock size={10} /> Предоплата</span>}
+          {clients.map((c: any) => {
+            const isSelected = selected.has(c.id);
+            return (
+              <div key={c.id} className={`border rounded-xl bg-card shadow-sm hover:shadow-md transition-all group cursor-pointer relative ${isSelected ? "border-primary ring-2 ring-primary/20" : "border-border hover:border-primary/30"}`}
+                onClick={() => navigate(`/clients/${c.id}`)}>
+                <button
+                  className={`absolute top-3 left-3 z-10 p-0.5 rounded transition-opacity ${isSelected ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}
+                  onClick={e => { e.stopPropagation(); toggleSelect(c.id); }}
+                >
+                  {isSelected ? <CheckSquare size={18} className="text-primary" /> : <Square size={18} className="text-muted-foreground" />}
+                </button>
+                <div className="p-5 pl-9">
+                  <div className="flex items-start justify-between mb-3">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary">
+                        {c.type === "wholesale" ? <Building2 size={18} /> : <User size={18} />}
+                      </div>
+                      <div>
+                        <div className="font-semibold text-sm group-hover:text-primary transition-colors">{c.name}</div>
+                        <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                          <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${TYPE_COLOR[c.type] || "bg-gray-100 text-gray-600"}`}>
+                            {TYPE_LABEL[c.type] || c.type}
+                          </span>
+                          {c.importedAt && <span className="text-xs px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 font-medium">Импорт</span>}
+                          {c.noOrder && <span className="text-xs px-1.5 py-0.5 rounded-full bg-red-100 text-red-700 font-medium flex items-center gap-0.5"><AlertTriangle size={10} /> Нет заказов</span>}
+                          {c.prepaymentOnly && <span className="text-xs px-1.5 py-0.5 rounded-full bg-orange-100 text-orange-700 font-medium flex items-center gap-0.5"><Lock size={10} /> Предоплата</span>}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity" onClick={e => e.stopPropagation()}>
-                    <button onClick={() => openEdit(c)} className="p-1.5 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-lg transition-colors">
-                      <Edit2 size={14} />
-                    </button>
-                    <button onClick={() => setDeleteTarget({ id: c.id, name: c.name })} className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg transition-colors">
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                </div>
-
-                {c.phones?.length > 0 && (
-                  <div className="text-sm text-muted-foreground flex items-center gap-1.5 mt-1">
-                    <Phone size={12} className="shrink-0" />
-                    <span>{c.phones[0].phone}</span>
-                    {c.phones.length > 1 && <span className="text-xs">+{c.phones.length - 1}</span>}
-                  </div>
-                )}
-                {c.emails?.length > 0 && (
-                  <div className="text-sm text-muted-foreground flex items-center gap-1.5 mt-1">
-                    <Mail size={12} className="shrink-0" />
-                    <span className="truncate">{c.emails[0].email}</span>
-                  </div>
-                )}
-                {c.comment && <p className="text-xs text-muted-foreground mt-2 line-clamp-2">{c.comment}</p>}
-              </div>
-
-              <div className="border-t border-border px-5 py-3 flex items-center justify-between bg-muted/20 rounded-b-xl">
-                <div className="flex items-center gap-3">
-                  {c.vehicles?.length > 0 ? (
-                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <Car size={12} />
-                      <span>{c.vehicles.length} авто</span>
+                    <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity" onClick={e => e.stopPropagation()}>
+                      <button onClick={() => openEdit(c)} className="p-1.5 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-lg transition-colors">
+                        <Edit2 size={14} />
+                      </button>
+                      <button onClick={() => setDeleteTarget({ id: c.id, name: c.name })} className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg transition-colors">
+                        <Trash2 size={14} />
+                      </button>
                     </div>
-                  ) : (
-                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground/50">
-                      <Car size={12} />
-                      <span>Нет авто</span>
+                  </div>
+
+                  {c.phones?.length > 0 && (
+                    <div className="text-sm text-muted-foreground flex items-center gap-1.5 mt-1">
+                      <Phone size={12} className="shrink-0" />
+                      <span>{c.phones[0].phone}</span>
+                      {c.phones.length > 1 && <span className="text-xs">+{c.phones.length - 1}</span>}
                     </div>
                   )}
+                  {c.emails?.length > 0 && (
+                    <div className="text-sm text-muted-foreground flex items-center gap-1.5 mt-1">
+                      <Mail size={12} className="shrink-0" />
+                      <span className="truncate">{c.emails[0].email}</span>
+                    </div>
+                  )}
+                  {c.comment && <p className="text-xs text-muted-foreground mt-2 line-clamp-2">{c.comment}</p>}
                 </div>
-                <div className="flex items-center gap-1 text-xs text-primary opacity-0 group-hover:opacity-100 transition-opacity font-medium">
-                  Открыть <ChevronRight size={12} />
+
+                <div className="border-t border-border px-5 py-3 flex items-center justify-between bg-muted/20 rounded-b-xl">
+                  <div className="flex items-center gap-3">
+                    {c.vehicles?.length > 0 ? (
+                      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <Car size={12} />
+                        <span>{c.vehicles.length} авто</span>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1.5 text-xs text-muted-foreground/50">
+                        <Car size={12} />
+                        <span>Нет авто</span>
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1 text-xs text-primary opacity-0 group-hover:opacity-100 transition-opacity font-medium">
+                    Открыть <ChevronRight size={12} />
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
-      {/* Modal */}
+      {/* Bulk delete confirmation */}
+      {bulkDeleteConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/40" onClick={() => setBulkDeleteConfirm(false)} />
+          <div className="relative bg-background rounded-xl shadow-2xl w-full max-w-sm p-6 space-y-4">
+            <h2 className="text-lg font-bold text-destructive">Удалить {selected.size} клиентов?</h2>
+            <p className="text-sm text-muted-foreground">Все выбранные клиенты будут перемещены в корзину. Действие можно отменить в течение 30 дней.</p>
+            <div className="flex justify-end gap-3">
+              <button onClick={() => setBulkDeleteConfirm(false)} className="px-4 py-2 text-sm border border-border rounded-lg hover:bg-muted">Отмена</button>
+              <button onClick={handleBulkDelete} disabled={bulkDeleteMut.isPending} className="px-4 py-2 text-sm bg-destructive text-destructive-foreground rounded-lg hover:bg-destructive/90 disabled:opacity-50">
+                {bulkDeleteMut.isPending ? "Удаление..." : "Удалить"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Create/Edit Modal */}
       {modal !== "none" && (
         <div className="fixed inset-0 z-50 flex items-center justify-center">
           <div className="absolute inset-0 bg-black/40" onClick={() => setModal("none")} />

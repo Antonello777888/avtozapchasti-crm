@@ -1,12 +1,16 @@
 import { Router } from "express";
+import multer from "multer";
+import * as XLSX from "xlsx";
 import { db } from "@workspace/db";
 import {
   productsTable, stockLevelsTable, stockMovementsTable, warehousesTable, unitsTable,
   receiptsTable, receiptItemsTable, customerOrderItemsTable, customerOrdersTable,
   trashItemsTable, suppliersTable,
 } from "@workspace/db/schema";
-import { eq, ilike, sql, and, isNull, or, desc, ne, notInArray } from "drizzle-orm";
+import { eq, ilike, sql, and, isNull, or, desc, ne, notInArray, inArray } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middlewares/auth.js";
+
+const upload = multer({ storage: multer.memoryStorage() });
 
 const router = Router();
 
@@ -121,6 +125,103 @@ router.post("/products", requireAuth, async (req, res) => {
       imageUrl, createdBy: user.id,
     }).returning();
     res.status(201).json(product);
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+router.get("/products/template", requireAuth, (_req, res) => {
+  const ws = XLSX.utils.aoa_to_sheet([
+    ["Артикул", "Бренд", "Название *", "Единица (шт/кг/л/м/упак)", "Цена продажи (руб)", "Себестоимость (руб)", "Описание"],
+    ["FI-001-045", "Bosch", "Фильтр масляный", "шт", "850.00", "420.00", "Фильтр масляный для Bosch"],
+    ["BP-002", "TRW", "Тормозные колодки", "комплект", "2500.00", "1200.00", ""],
+  ]);
+  ws["!cols"] = [{ wch: 16 }, { wch: 14 }, { wch: 28 }, { wch: 22 }, { wch: 18 }, { wch: 18 }, { wch: 30 }];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Товары");
+  const buf = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
+  res.setHeader("Content-Disposition", 'attachment; filename="products_template.xlsx"');
+  res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+  res.send(buf);
+});
+
+router.get("/products/export", requireAuth, async (_req, res) => {
+  try {
+    const products = await db.select({
+      product: productsTable, unitName: unitsTable.shortName,
+    }).from(productsTable)
+      .leftJoin(unitsTable, eq(productsTable.unitId, unitsTable.id))
+      .where(isNull(productsTable.deletedAt))
+      .orderBy(productsTable.name);
+    const rows = products.map(r => {
+      const p = r.product;
+      return [p.article || "", p.brand || "", p.name, r.unitName || "шт", p.retailPrice || "", p.costPrice || "", p.description || "", p.importedAt ? "Да" : "Нет"];
+    });
+    const ws = XLSX.utils.aoa_to_sheet([
+      ["Артикул", "Бренд", "Название", "Единица", "Цена продажи", "Себестоимость", "Описание", "Импортирован"],
+      ...rows,
+    ]);
+    ws["!cols"] = [{ wch: 16 }, { wch: 14 }, { wch: 28 }, { wch: 12 }, { wch: 14 }, { wch: 14 }, { wch: 30 }, { wch: 13 }];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Товары");
+    const buf = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
+    res.setHeader("Content-Disposition", 'attachment; filename="products_export.xlsx"');
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.send(buf);
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+router.post("/products/import", requireAuth, upload.single("file"), async (req, res) => {
+  if (!req.file) return res.status(400).json({ error: "Файл не загружен" });
+  try {
+    const wb = XLSX.read(req.file.buffer, { type: "buffer" });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const rows: any[][] = XLSX.utils.sheet_to_json(ws, { header: 1 });
+    if (rows.length < 2) return res.status(400).json({ error: "Файл пустой" });
+    const user = (req as any).currentUser;
+    const now = new Date();
+    const units = await db.select().from(unitsTable);
+    let created = 0, skipped = 0;
+    for (let i = 1; i < rows.length; i++) {
+      const row = rows[i];
+      const name = String(row[2] || "").trim();
+      if (!name) { skipped++; continue; }
+      const article = String(row[0] || "").trim() || null;
+      const brand = String(row[1] || "").trim() || null;
+      const unitNameRaw = String(row[3] || "").trim().toLowerCase();
+      const unit = units.find(u => u.shortName?.toLowerCase() === unitNameRaw || u.name?.toLowerCase() === unitNameRaw);
+      const retailPrice = parseFloat(String(row[4] || "")) || null;
+      const costPrice = parseFloat(String(row[5] || "")) || null;
+      const description = String(row[6] || "").trim() || null;
+      await db.insert(productsTable).values({
+        article, brand, name, unitId: unit?.id ?? null,
+        retailPrice: retailPrice ? String(retailPrice) : null,
+        costPrice: costPrice ? String(costPrice) : null,
+        description, createdBy: user.id, importedAt: now,
+      });
+      created++;
+    }
+    res.json({ success: true, created, skipped });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+router.delete("/products/bulk", requireAuth, requireRole("admin"), async (req, res) => {
+  const { ids } = req.body as { ids: number[] };
+  const user = (req as any).currentUser;
+  if (!Array.isArray(ids) || ids.length === 0) return res.status(400).json({ error: "ids required" });
+  try {
+    const products = await db.select().from(productsTable).where(inArray(productsTable.id, ids));
+    if (products.length) {
+      await db.insert(trashItemsTable).values(products.map(p => ({
+        entityType: "product" as const,
+        entityId: p.id,
+        entityNumber: p.article || String(p.id),
+        entityName: p.name,
+        entityData: p as any,
+        deletedBy: user?.id,
+        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      })));
+    }
+    await db.update(productsTable).set({ deletedAt: new Date() }).where(inArray(productsTable.id, ids));
+    res.json({ success: true, deleted: ids.length });
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 

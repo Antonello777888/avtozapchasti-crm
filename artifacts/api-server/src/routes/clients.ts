@@ -1,10 +1,13 @@
 import { Router } from "express";
+import multer from "multer";
+import * as XLSX from "xlsx";
 import { db } from "@workspace/db";
 import { clientsTable, clientPhonesTable, clientEmailsTable, clientVehiclesTable, trashItemsTable, customerOrdersTable } from "@workspace/db/schema";
 import { eq, ilike, sql, and, or, isNull, inArray } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middlewares/auth.js";
 
 const router = Router();
+const upload = multer({ storage: multer.memoryStorage() });
 
 router.get("/clients", requireAuth, async (req, res) => {
   const { search, type, page = "1", limit = "20" } = req.query as Record<string, string>;
@@ -36,6 +39,78 @@ router.get("/clients", requireAuth, async (req, res) => {
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 
+router.get("/clients/template", requireAuth, (_req, res) => {
+  const ws = XLSX.utils.aoa_to_sheet([
+    ["Имя/Название *", "Тип (retail/wholesale/online)", "Телефон", "Email", "Комментарий"],
+    ["Иванов Иван Иванович", "retail", "+7 (999) 123-45-67", "ivan@example.com", "VIP клиент"],
+    ["ООО Автодеталь", "wholesale", "+7 (495) 000-00-00", "", "Оптовый покупатель"],
+  ]);
+  ws["!cols"] = [{ wch: 30 }, { wch: 22 }, { wch: 22 }, { wch: 25 }, { wch: 30 }];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Клиенты");
+  const buf = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
+  res.setHeader("Content-Disposition", 'attachment; filename="clients_template.xlsx"');
+  res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+  res.send(buf);
+});
+
+router.get("/clients/export", requireAuth, async (_req, res) => {
+  try {
+    const clients = await db.select().from(clientsTable).where(isNull(clientsTable.deletedAt)).orderBy(clientsTable.name);
+    const ids = clients.map(c => c.id);
+    const allPhones = ids.length ? await db.select().from(clientPhonesTable).where(inArray(clientPhonesTable.clientId, ids)) : [];
+    const allEmails = ids.length ? await db.select().from(clientEmailsTable).where(inArray(clientEmailsTable.clientId, ids)) : [];
+    const TYPE_LABEL: Record<string, string> = { retail: "Розница", wholesale: "Опт", online: "Интернет" };
+    const rows = clients.map(c => {
+      const phones = allPhones.filter(p => p.clientId === c.id).map(p => p.phone).join("; ");
+      const emails = allEmails.filter(e => e.clientId === c.id).map(e => e.email).join("; ");
+      return [c.name, TYPE_LABEL[c.type] || c.type, phones, emails, c.comment || "", c.importedAt ? "Да" : "Нет", c.createdAt?.toLocaleDateString("ru-RU") || ""];
+    });
+    const ws = XLSX.utils.aoa_to_sheet([
+      ["Имя/Название", "Тип", "Телефоны", "Email", "Комментарий", "Импортирован", "Дата создания"],
+      ...rows,
+    ]);
+    ws["!cols"] = [{ wch: 30 }, { wch: 12 }, { wch: 22 }, { wch: 25 }, { wch: 30 }, { wch: 14 }, { wch: 15 }];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Клиенты");
+    const buf = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
+    res.setHeader("Content-Disposition", 'attachment; filename="clients_export.xlsx"');
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.send(buf);
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+router.post("/clients/import", requireAuth, upload.single("file"), async (req, res) => {
+  if (!req.file) return res.status(400).json({ error: "Файл не загружен" });
+  try {
+    const wb = XLSX.read(req.file.buffer, { type: "buffer" });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const rows: any[][] = XLSX.utils.sheet_to_json(ws, { header: 1 });
+    if (rows.length < 2) return res.status(400).json({ error: "Файл пустой или не содержит данных" });
+    const user = (req as any).currentUser;
+    const now = new Date();
+    let created = 0, skipped = 0;
+    for (let i = 1; i < rows.length; i++) {
+      const row = rows[i];
+      const name = String(row[0] || "").trim();
+      if (!name) { skipped++; continue; }
+      const rawType = String(row[1] || "retail").trim().toLowerCase();
+      const typeMap: Record<string, string> = { розница: "retail", retail: "retail", опт: "wholesale", wholesale: "wholesale", интернет: "online", online: "online" };
+      const type = (typeMap[rawType] || "retail") as "retail" | "wholesale" | "online";
+      const phone = String(row[2] || "").trim();
+      const email = String(row[3] || "").trim();
+      const comment = String(row[4] || "").trim();
+      const [client] = await db.insert(clientsTable).values({
+        name, type, comment: comment || null, noOrder: false, prepaymentOnly: false, createdBy: user.id, importedAt: now,
+      }).returning();
+      if (phone) await db.insert(clientPhonesTable).values({ clientId: client.id, phone, label: "Основной" });
+      if (email) await db.insert(clientEmailsTable).values({ clientId: client.id, email, label: "Основной" });
+      created++;
+    }
+    res.json({ success: true, created, skipped });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
 router.post("/clients", requireAuth, async (req, res) => {
   const user = (req as any).currentUser;
   const { name, type, comment, noOrder, prepaymentOnly, phones = [], emails = [], vehicles = [] } = req.body;
@@ -48,6 +123,28 @@ router.post("/clients", requireAuth, async (req, res) => {
     if (vehicles.length) await db.insert(clientVehiclesTable).values(vehicles.map((v: any) => ({ clientId: client.id, ...v })));
     const full = await getClientFull(client.id);
     res.status(201).json(full);
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+router.delete("/clients/bulk", requireAuth, requireRole("admin"), async (req, res) => {
+  const { ids } = req.body as { ids: number[] };
+  const user = (req as any).currentUser;
+  if (!Array.isArray(ids) || ids.length === 0) return res.status(400).json({ error: "ids required" });
+  try {
+    const clients = await db.select().from(clientsTable).where(inArray(clientsTable.id, ids));
+    if (clients.length) {
+      await db.insert(trashItemsTable).values(clients.map(c => ({
+        entityType: "client" as const,
+        entityId: c.id,
+        entityNumber: String(c.id),
+        entityName: c.name,
+        entityData: c as any,
+        deletedBy: user?.id,
+        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      })));
+    }
+    await db.update(clientsTable).set({ deletedAt: new Date() }).where(inArray(clientsTable.id, ids));
+    res.json({ success: true, deleted: ids.length });
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 
