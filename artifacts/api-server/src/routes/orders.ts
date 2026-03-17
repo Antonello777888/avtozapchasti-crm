@@ -23,6 +23,12 @@ function getNextNumber(prefix: string) {
   return `${prefix}-${y}${m}${d}-${rand}`;
 }
 
+async function getNextOrderNumber(): Promise<string> {
+  const result = await db.execute(sql`SELECT COALESCE(MAX(id), 0) + 1 AS next_num FROM customer_orders`);
+  const nextNum = (result.rows[0] as any)?.next_num ?? 1;
+  return String(nextNum);
+}
+
 // ── List orders ──────────────────────────────────────────────
 router.get("/orders", requireAuth, async (req, res) => {
   const { search, status, clientId, managerId, page = "1", limit = "20" } = req.query as Record<string, string>;
@@ -76,11 +82,14 @@ router.get("/orders", requireAuth, async (req, res) => {
 router.post("/orders", requireAuth, async (req, res) => {
   const user = (req as any).currentUser;
   const { clientId, organizationId, managerId, comment, internalNote, items = [] } = req.body;
+  if (!clientId) {
+    return res.status(400).json({ error: "Bad request", message: "Необходимо выбрать клиента" });
+  }
   try {
-    const number = getNextNumber("ЗП");
+    const number = await getNextOrderNumber();
     const [order] = await db.insert(customerOrdersTable).values({
       number,
-      clientId: clientId || null,
+      clientId: clientId,
       organizationId: organizationId || null,
       managerId: managerId || user.id,
       status: "new",
