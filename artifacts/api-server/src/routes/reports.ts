@@ -19,11 +19,13 @@ router.get("/reports/dashboard", requireAuth, async (req, res) => {
     if (dateTo) dateConds.push(lte(customerOrdersTable.createdAt, new Date(dateTo)));
     const dateWhere = dateConds.length ? and(...dateConds) : undefined;
 
+    const orderStatsConds: any[] = [isNull(customerOrdersTable.deletedAt)];
+    if (dateWhere) orderStatsConds.push(dateWhere);
     const [orderStats] = await db.select({
       total: sql<number>`count(*)`,
       revenue: sql<number>`coalesce(sum(total_revenue::numeric), 0)`,
       cost: sql<number>`coalesce(sum(total_cost::numeric), 0)`,
-    }).from(customerOrdersTable).where(dateWhere);
+    }).from(customerOrdersTable).where(and(...orderStatsConds));
 
     const [payStats] = await db.select({
       income: sql<number>`coalesce(sum(case when type = 'income' then total_amount::numeric else 0 end), 0)`,
@@ -37,6 +39,7 @@ router.get("/reports/dashboard", requireAuth, async (req, res) => {
       order: customerOrdersTable, clientName: clientsTable.name,
     }).from(customerOrdersTable)
       .leftJoin(clientsTable, eq(customerOrdersTable.clientId, clientsTable.id))
+      .where(isNull(customerOrdersTable.deletedAt))
       .orderBy(desc(customerOrdersTable.createdAt)).limit(5);
 
     res.json({
@@ -62,10 +65,10 @@ router.get("/reports/dashboard", requireAuth, async (req, res) => {
 router.get("/reports/pnl", requireAuth, async (req, res) => {
   const { dateFrom, dateTo } = req.query as Record<string, string>;
   try {
-    const conds: any[] = [];
+    const conds: any[] = [isNull(customerOrdersTable.deletedAt)];
     if (dateFrom) conds.push(gte(customerOrdersTable.createdAt, new Date(dateFrom)));
     if (dateTo) conds.push(lte(customerOrdersTable.createdAt, new Date(dateTo)));
-    const where = conds.length ? and(...conds) : undefined;
+    const where = and(...conds);
 
     const orders = await db.select().from(customerOrdersTable).where(where);
     const revenue = orders.reduce((s, o) => s + Number(o.totalRevenue || 0), 0);
@@ -91,7 +94,7 @@ router.get("/reports/salary", requireAuth, async (req, res) => {
     const managers = await db.select().from(usersTable).where(eq(usersTable.role, "manager"));
     const results = [];
     for (const m of managers) {
-      const conds: any[] = [eq(customerOrdersTable.managerId, m.id)];
+      const conds: any[] = [eq(customerOrdersTable.managerId, m.id), isNull(customerOrdersTable.deletedAt)];
       if (dateFrom) conds.push(gte(customerOrdersTable.createdAt, new Date(dateFrom)));
       if (dateTo) conds.push(lte(customerOrdersTable.createdAt, new Date(dateTo)));
       const [stats] = await db.select({
