@@ -7,7 +7,7 @@ import {
   realizationsTable, realizationItemsTable,
   returnsTable, returnItemsTable,
   paymentsTable, paymentItemsTable, financeAccountsTable,
-  orderExtrasTable, supplierOrdersTable, receiptsTable,
+  orderExtrasTable, supplierOrdersTable, supplierOrderItemsTable, receiptsTable,
 } from "@workspace/db/schema";
 import { eq, ilike, sql, and, desc, inArray, or } from "drizzle-orm";
 import { requireAuth } from "../middlewares/auth.js";
@@ -404,6 +404,101 @@ router.post("/orders/:id/extras", requireAuth, async (req, res) => {
   } catch (e: any) {
     res.status(500).json({ error: e.message });
   }
+});
+
+// ── Get linked documents (for deletion preview) ──────────────────────────────────────────────
+router.get("/orders/:id/linked-documents", requireAuth, async (req, res) => {
+  const id = parseInt(req.params.id);
+  try {
+    const payments = await db.select().from(paymentsTable).where(eq(paymentsTable.orderId, id));
+    const extras = await db.select().from(orderExtrasTable).where(eq(orderExtrasTable.orderId, id));
+    const realizations = await db.select().from(realizationsTable).where(eq(realizationsTable.orderId, id));
+    const returns = await db.select().from(returnsTable).where(eq(returnsTable.orderId, id));
+    const supplierOrders = await db.select().from(supplierOrdersTable).where(eq(supplierOrdersTable.customerOrderId, id));
+    res.json({ payments, extras, realizations, returns, supplierOrders });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+// ── Delete order ──────────────────────────────────────────────
+router.delete("/orders/:id", requireAuth, async (req, res) => {
+  const id = parseInt(req.params.id);
+  const cascade = req.query.cascade === "true";
+  try {
+    if (cascade) {
+      // ── 1. Realizations: restore stock → delete items → delete movements → delete realizations
+      const realizations = await db.select().from(realizationsTable).where(eq(realizationsTable.orderId, id));
+      for (const real of realizations) {
+        const realItems = await db.select().from(realizationItemsTable)
+          .where(eq(realizationItemsTable.realizationId, real.id));
+        for (const item of realItems) {
+          if (item.productId && real.warehouseId) {
+            await db.execute(sql`
+              UPDATE stock_levels
+              SET quantity = quantity + ${Number(item.quantity)}
+              WHERE product_id = ${item.productId} AND warehouse_id = ${real.warehouseId}
+            `);
+          }
+        }
+        await db.delete(realizationItemsTable).where(eq(realizationItemsTable.realizationId, real.id));
+        await db.delete(stockMovementsTable).where(
+          and(eq(stockMovementsTable.documentType, "realization"), eq(stockMovementsTable.documentId, real.id))
+        );
+      }
+      await db.delete(realizationsTable).where(eq(realizationsTable.orderId, id));
+
+      // ── 2. Returns: remove stock that was returned → delete items → delete movements → delete returns
+      const returns = await db.select().from(returnsTable).where(eq(returnsTable.orderId, id));
+      for (const ret of returns) {
+        if (ret.returnToStock && ret.warehouseId) {
+          const retItems = await db.select().from(returnItemsTable).where(eq(returnItemsTable.returnId, ret.id));
+          for (const item of retItems) {
+            if (item.productId) {
+              await db.execute(sql`
+                UPDATE stock_levels
+                SET quantity = GREATEST(0, quantity - ${Number(item.quantity)})
+                WHERE product_id = ${item.productId} AND warehouse_id = ${ret.warehouseId}
+              `);
+            }
+          }
+        }
+        await db.delete(returnItemsTable).where(eq(returnItemsTable.returnId, ret.id));
+        await db.delete(stockMovementsTable).where(
+          and(eq(stockMovementsTable.documentType, "return"), eq(stockMovementsTable.documentId, ret.id))
+        );
+      }
+      await db.delete(returnsTable).where(eq(returnsTable.orderId, id));
+
+      // ── 3. Payments: reverse account balances → delete items → delete payments
+      const payments = await db.select().from(paymentsTable).where(eq(paymentsTable.orderId, id));
+      for (const payment of payments) {
+        const payItems = await db.select().from(paymentItemsTable)
+          .where(eq(paymentItemsTable.paymentId, payment.id));
+        for (const pi of payItems) {
+          const delta = payment.type === "income" ? -Number(pi.amount) : Number(pi.amount);
+          await db.execute(sql`UPDATE finance_accounts SET balance = balance + ${delta} WHERE id = ${pi.accountId}`);
+        }
+        await db.delete(paymentItemsTable).where(eq(paymentItemsTable.paymentId, payment.id));
+      }
+      await db.delete(paymentsTable).where(eq(paymentsTable.orderId, id));
+
+      // ── 4. Supplier orders + items
+      const suppOrders = await db.select().from(supplierOrdersTable)
+        .where(eq(supplierOrdersTable.customerOrderId, id));
+      for (const so of suppOrders) {
+        await db.delete(supplierOrderItemsTable).where(eq(supplierOrderItemsTable.supplierOrderId, so.id));
+      }
+      await db.delete(supplierOrdersTable).where(eq(supplierOrdersTable.customerOrderId, id));
+
+      // ── 5. Extras
+      await db.delete(orderExtrasTable).where(eq(orderExtrasTable.orderId, id));
+    }
+
+    // ── Always: delete order items + the order itself
+    await db.delete(customerOrderItemsTable).where(eq(customerOrderItemsTable.orderId, id));
+    await db.delete(customerOrdersTable).where(eq(customerOrdersTable.id, id));
+
+    res.json({ success: true });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 
 // ── Get order payments ──────────────────────────────────────────────

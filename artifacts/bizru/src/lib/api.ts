@@ -89,6 +89,18 @@ export function useReturnOrder() {
   const qc = useQueryClient();
   return useMutation({ mutationFn: ({ orderId, data }: { orderId: number; data: any }) => post<any>(`/orders/${orderId}/return`, data), onSuccess: () => qc.invalidateQueries({ queryKey: ["orders"] }) });
 }
+export function useDeleteOrder() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, cascade }: { id: number; cascade: boolean }) =>
+      apiFetch<any>(`${BASE}/orders/${id}?cascade=${cascade}`, { method: "DELETE" }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["orders"] });
+      qc.invalidateQueries({ queryKey: ["stock"] });
+      qc.invalidateQueries({ queryKey: ["finance-accounts"] });
+    },
+  });
+}
 
 // ── Clients ──────────────────────────────────────────────
 export function useClients(params?: Record<string, any>) {
