@@ -2,11 +2,13 @@ import { useState } from "react";
 import { Box, Loader2 } from "lucide-react";
 import { useLogin } from "@workspace/api-client-react";
 import { useToast } from "@/hooks/use-toast";
+import { useLocation } from "wouter";
 
 export default function Login() {
   const [email, setEmail] = useState("admin@business.ru");
   const [password, setPassword] = useState("admin123");
   const { toast } = useToast();
+  const [, navigate] = useLocation();
 
   const loginMutation = useLogin({
     mutation: {
@@ -14,7 +16,7 @@ export default function Login() {
         if (data.token) {
           localStorage.setItem("auth_token", data.token);
         }
-        window.location.href = "/";
+        navigate("/");
       },
       onError: () => {
         toast({

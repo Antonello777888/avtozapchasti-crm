@@ -1,13 +1,21 @@
-import { ReactNode } from "react";
+import { ReactNode, useEffect } from "react";
 import { Sidebar } from "./Sidebar";
 import { Header } from "./Header";
 import { useGetMe } from "@workspace/api-client-react";
 import { Loader2 } from "lucide-react";
+import { useLocation } from "wouter";
 
 export function AppLayout({ children }: { children: ReactNode }) {
+  const [, navigate] = useLocation();
   const { data: user, isLoading, isError } = useGetMe({
     query: { retry: false }
   });
+
+  useEffect(() => {
+    if (!isLoading && (isError || !user)) {
+      navigate("/login");
+    }
+  }, [isLoading, isError, user, navigate]);
 
   if (isLoading) {
     return (
@@ -19,8 +27,11 @@ export function AppLayout({ children }: { children: ReactNode }) {
   }
 
   if (isError || !user) {
-    window.location.href = "/login";
-    return null;
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-background">
+        <Loader2 className="w-8 h-8 text-primary animate-spin mb-4" />
+      </div>
+    );
   }
 
   return (

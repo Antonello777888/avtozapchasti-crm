@@ -9,18 +9,18 @@ import { useGetModules, useLogout, useGetMe } from "@workspace/api-client-react"
 import { cn } from "@/lib/utils";
 
 export function Sidebar() {
-  const [location] = useLocation();
+  const [location, navigate] = useLocation();
   const { data: modules } = useGetModules();
   const { data: user } = useGetMe();
   const logoutMutation = useLogout({
     mutation: {
       onSuccess: () => {
         localStorage.removeItem("auth_token");
-        window.location.href = "/login";
+        navigate("/login");
       },
       onError: () => {
         localStorage.removeItem("auth_token");
-        window.location.href = "/login";
+        navigate("/login");
       }
     }
   });
