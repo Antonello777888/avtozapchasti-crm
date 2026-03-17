@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useReceipts, useCreateReceipt, usePostReceipt, useSuppliers, useWarehouses, useProducts, useDeleteReceipt, useMe } from "@/lib/api";
+import { Link } from "wouter";
 import { Plus, Send, Search, FileText, Trash2 } from "lucide-react";
 import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
 import { RequestDeleteModal } from "@/components/RequestDeleteModal";
@@ -95,6 +96,7 @@ export default function ReceiptsPage() {
             <tr>
               <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Номер</th>
               <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Дата</th>
+              <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Поставщик</th>
               <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Статус</th>
               <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Комментарий</th>
               <th className="text-right px-4 py-3 font-semibold text-muted-foreground">Сумма</th>
@@ -102,9 +104,9 @@ export default function ReceiptsPage() {
             </tr>
           </thead>
           <tbody>
-            {isLoading && <tr><td colSpan={6} className="text-center py-12 text-muted-foreground">Загрузка...</td></tr>}
+            {isLoading && <tr><td colSpan={7} className="text-center py-12 text-muted-foreground">Загрузка...</td></tr>}
             {!isLoading && receipts.length === 0 && (
-              <tr><td colSpan={6} className="text-center py-16">
+              <tr><td colSpan={7} className="text-center py-16">
                 <FileText size={40} className="mx-auto opacity-20 mb-3 text-muted-foreground" />
                 <p className="text-muted-foreground">Приходов нет</p>
               </td></tr>
@@ -115,6 +117,11 @@ export default function ReceiptsPage() {
                 <tr key={r.id} className="border-b border-border last:border-0 hover:bg-muted/20 group">
                   <td className="px-4 py-3 font-mono font-medium text-primary">{r.number}</td>
                   <td className="px-4 py-3 text-muted-foreground">{format(new Date(r.createdAt), "dd.MM.yyyy HH:mm", { locale: ru })}</td>
+                  <td className="px-4 py-3">
+                    {r.supplierName && r.supplierId
+                      ? <Link href="/suppliers" className="text-primary hover:underline font-medium text-sm">{r.supplierName}</Link>
+                      : <span className="text-muted-foreground">—</span>}
+                  </td>
                   <td className="px-4 py-3">
                     <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${st.color}`}>{st.label}</span>
                   </td>

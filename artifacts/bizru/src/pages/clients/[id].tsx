@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { useRoute, useLocation } from "wouter";
-import { useClient, useUpdateClient } from "@/lib/api";
+import { useRoute, useLocation, Link } from "wouter";
+import { useClient, useUpdateClient, useLinkedDocuments } from "@/lib/api";
 import {
   ArrowLeft, Edit2, Phone, Mail, Car, Plus, Trash2, Save, X,
-  User, Building2, AlertTriangle, Lock, Calendar, Hash, FileText, Loader2
+  User, Building2, AlertTriangle, Lock, Calendar, Hash, FileText, Loader2, ShoppingCart
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import PhoneInput from "@/components/PhoneInput";
@@ -25,6 +25,8 @@ export default function ClientDetailPage() {
 
   const { data: client, isLoading, refetch } = useClient(clientId);
   const updateMut = useUpdateClient();
+  const { data: linkedDocs } = useLinkedDocuments("client", clientId);
+  const clientOrders = linkedDocs?.orders ?? [];
 
   const [editingInfo, setEditingInfo] = useState(false);
   const [infoForm, setInfoForm] = useState<any>(null);
@@ -293,6 +295,50 @@ export default function ClientDetailPage() {
                 </div>
               </div>
             ))}
+          </div>
+        )}
+      </div>
+
+      {/* Orders section */}
+      <div className="border border-border rounded-xl p-5 bg-card">
+        <h2 className="font-semibold flex items-center gap-2 mb-4">
+          <ShoppingCart size={16} className="text-primary" /> Заказы клиента
+          {clientOrders.length > 0 && (
+            <span className="text-xs px-1.5 py-0.5 rounded-full bg-primary/10 text-primary font-medium">{clientOrders.length}</span>
+          )}
+        </h2>
+        {clientOrders.length === 0 ? (
+          <div className="text-center py-8 text-muted-foreground">
+            <ShoppingCart size={28} className="mx-auto opacity-20 mb-2" />
+            <p className="text-sm">Заказов нет</p>
+          </div>
+        ) : (
+          <div className="divide-y divide-border">
+            {clientOrders.map((o: any) => {
+              const STATUS_COLORS: Record<string, string> = {
+                new: "bg-blue-100 text-blue-700", in_work: "bg-yellow-100 text-yellow-700",
+                issued: "bg-green-100 text-green-700", cancelled: "bg-gray-100 text-gray-600",
+                closed: "bg-purple-100 text-purple-700",
+              };
+              const STATUS_LABELS: Record<string, string> = {
+                new: "Новый", in_work: "В работе", issued: "Выдано", cancelled: "Отменён", closed: "Закрыт",
+              };
+              return (
+                <div key={o.id} className="flex items-center justify-between py-2.5 first:pt-0 last:pb-0">
+                  <div className="flex items-center gap-3">
+                    <Link href={`/orders/${o.id}`} className="font-mono font-semibold text-primary hover:underline text-sm">
+                      #{o.number}
+                    </Link>
+                    <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${STATUS_COLORS[o.status] || "bg-gray-100 text-gray-600"}`}>
+                      {STATUS_LABELS[o.status] || o.status}
+                    </span>
+                  </div>
+                  <span className="text-xs text-muted-foreground">
+                    {new Date(o.createdAt).toLocaleDateString("ru-RU")}
+                  </span>
+                </div>
+              );
+            })}
           </div>
         )}
       </div>

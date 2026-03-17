@@ -219,8 +219,8 @@ export default function OrdersPage() {
       case "date":
         return <span className="text-muted-foreground text-sm">{format(new Date(order.createdAt), "dd.MM.yyyy HH:mm", { locale: ru })}</span>;
       case "client":
-        return order.clientName
-          ? <span className="text-sm">{order.clientName}</span>
+        return order.clientName && order.clientId
+          ? <Link href={`/clients/${order.clientId}`} className="text-sm text-primary hover:underline font-medium" onClick={e => e.stopPropagation()}>{order.clientName}</Link>
           : <span className="text-muted-foreground italic text-sm">Без клиента</span>;
       case "manager":
         return <span className="text-muted-foreground text-sm">{order.managerName || "—"}</span>;

@@ -597,7 +597,7 @@ export default function OrderDetailPage() {
                         <Package size={14} className="text-orange-600" />
                       </div>
                       <div>
-                        <div className="text-sm font-medium font-mono">{so.number}</div>
+                        <Link href="/supplier-orders" className="text-sm font-medium font-mono text-primary hover:underline">{so.number}</Link>
                         <div className="text-xs text-muted-foreground">Заказ поставщику · {so.status}</div>
                       </div>
                     </div>
@@ -634,7 +634,9 @@ export default function OrderDetailPage() {
             <h3 className="font-semibold mb-3 text-xs text-muted-foreground uppercase tracking-wider">Клиент</h3>
             {order.clientName ? (
               <div>
-                <div className="font-semibold">{order.clientName}</div>
+                <Link href={`/clients/${order.clientId}`} className="font-semibold hover:underline text-primary">
+                  {order.clientName}
+                </Link>
                 <div className="text-xs text-muted-foreground mt-0.5">
                   {order.clientType === "retail" ? "Розница" : order.clientType === "wholesale" ? "Опт" : order.clientType === "online" ? "Интернет" : order.clientType}
                 </div>

@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { financeAccountsTable, paymentsTable, paymentItemsTable } from "@workspace/db/schema";
+import { financeAccountsTable, paymentsTable, paymentItemsTable, customerOrdersTable } from "@workspace/db/schema";
 import { eq, ilike, sql, and, desc, gte, lte } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middlewares/auth.js";
 
@@ -49,8 +49,12 @@ router.get("/finance/payments", requireAuth, async (req, res) => {
     const where = conds.length ? and(...conds) : undefined;
 
     const [total] = await db.select({ count: sql<number>`count(*)` }).from(paymentsTable).where(where);
-    const payments = await db.select().from(paymentsTable).where(where)
+    const rows = await db.select({ payment: paymentsTable, orderNumber: customerOrdersTable.number })
+      .from(paymentsTable)
+      .leftJoin(customerOrdersTable, eq(paymentsTable.orderId, customerOrdersTable.id))
+      .where(where)
       .orderBy(desc(paymentsTable.createdAt)).limit(limitNum).offset(offset);
+    const payments = rows.map(r => ({ ...r.payment, orderNumber: r.orderNumber }));
     res.json({ data: payments, total: Number(total.count), page: pageNum, limit: limitNum });
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });

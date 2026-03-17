@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useSupplierOrders, useUpdateSupplierOrder, useSuppliers, useDeleteSupplierOrder, useMe } from "@/lib/api";
+import { Link } from "wouter";
 import { ClipboardList, ChevronDown, Trash2 } from "lucide-react";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
@@ -89,7 +90,11 @@ export default function SupplierOrdersPage() {
                 <tr key={order.id} className="border-b border-border last:border-0 hover:bg-muted/20 group">
                   <td className="px-4 py-3 font-mono font-medium text-primary">{order.number}</td>
                   <td className="px-4 py-3 text-muted-foreground">{format(new Date(order.createdAt), "dd.MM.yyyy", { locale: ru })}</td>
-                  <td className="px-4 py-3">{order.supplierName || "—"}</td>
+                  <td className="px-4 py-3">
+                    {order.supplierName && order.supplierId
+                      ? <Link href="/suppliers" className="text-primary hover:underline font-medium">{order.supplierName}</Link>
+                      : <span className="text-muted-foreground">—</span>}
+                  </td>
                   <td className="px-4 py-3">
                     <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${st.color}`}>{st.label}</span>
                   </td>

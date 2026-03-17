@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useFinanceAccounts, useFinanceSummary, useFinancePayments, useCreateFinanceAccount, useTransfer } from "@/lib/api";
-import { Plus, Wallet, ArrowUpRight, ArrowDownRight, ArrowLeftRight, TrendingUp } from "lucide-react";
+import { Link } from "wouter";
+import { Plus, Wallet, ArrowUpRight, ArrowDownRight, ArrowLeftRight, TrendingUp, ExternalLink } from "lucide-react";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
 import { useToast } from "@/hooks/use-toast";
@@ -111,7 +112,7 @@ export default function FinancePage() {
                 <tr>
                   <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Дата</th>
                   <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Тип</th>
-                  <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Комментарий</th>
+                  <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Документ / Комментарий</th>
                   <th className="text-right px-4 py-3 font-semibold text-muted-foreground">Сумма</th>
                 </tr>
               </thead>
@@ -124,7 +125,17 @@ export default function FinancePage() {
                         {p.type === "income" ? <><ArrowUpRight size={10} />Доход</> : p.type === "expense" ? <><ArrowDownRight size={10} />Расход</> : <><ArrowLeftRight size={10} />Перевод</>}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-muted-foreground">{p.comment || "—"}</td>
+                    <td className="px-4 py-3">
+                      <div className="space-y-0.5">
+                        {p.orderId && (
+                          <Link href={`/orders/${p.orderId}`} className="flex items-center gap-1 text-xs text-primary hover:underline font-medium">
+                            <ExternalLink size={10} /> Заказ #{p.orderNumber || p.orderId}
+                          </Link>
+                        )}
+                        {p.comment && <span className="text-muted-foreground text-sm">{p.comment}</span>}
+                        {!p.orderId && !p.comment && <span className="text-muted-foreground">—</span>}
+                      </div>
+                    </td>
                     <td className={`px-4 py-3 text-right font-mono font-bold ${p.type === "income" ? "text-green-600" : p.type === "expense" ? "text-destructive" : "text-blue-600"}`}>
                       {p.type === "income" ? "+" : p.type === "expense" ? "−" : "↔"}{fmt(p.totalAmount)} ₽
                     </td>

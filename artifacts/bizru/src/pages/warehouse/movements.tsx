@@ -1,4 +1,5 @@
 import { useMovements } from "@/lib/api";
+import { Link } from "wouter";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
 import { ArrowRightLeft } from "lucide-react";
@@ -31,7 +32,7 @@ export default function Movements() {
               <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Товар</th>
               <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Склад</th>
               <th className="text-right px-4 py-3 font-semibold text-muted-foreground">Кол-во</th>
-              <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Примечание</th>
+              <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Документ</th>
             </tr>
           </thead>
           <tbody>
@@ -63,7 +64,17 @@ export default function Movements() {
                   <td className={`px-4 py-3 text-right font-mono font-bold ${isIn ? "text-emerald-600" : "text-red-600"}`}>
                     {isIn ? "+" : "-"}{qty}
                   </td>
-                  <td className="px-4 py-3 text-muted-foreground text-xs">{m.note ?? "—"}</td>
+                  <td className="px-4 py-3">
+                    {m.documentType === "receipt" && m.documentId
+                      ? <Link href="/warehouse/receipts" className="text-xs text-primary hover:underline font-medium">Приход #{m.documentId}</Link>
+                      : m.documentType === "order" && m.documentId
+                      ? <Link href={`/orders/${m.documentId}`} className="text-xs text-primary hover:underline font-medium">Заказ #{m.documentId}</Link>
+                      : m.documentType === "write_off" && m.documentId
+                      ? <Link href="/warehouse/writeoffs" className="text-xs text-primary hover:underline font-medium">Списание #{m.documentId}</Link>
+                      : m.documentType === "supplier_order" && m.documentId
+                      ? <Link href="/supplier-orders" className="text-xs text-primary hover:underline font-medium">Заказ пост. #{m.documentId}</Link>
+                      : <span className="text-muted-foreground text-xs">{m.note ?? "—"}</span>}
+                  </td>
                 </tr>
               );
             })}

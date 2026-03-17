@@ -3,7 +3,7 @@ import { db } from "@workspace/db";
 import {
   productsTable, stockLevelsTable, stockMovementsTable, warehousesTable, unitsTable,
   receiptsTable, receiptItemsTable, customerOrderItemsTable, customerOrdersTable,
-  trashItemsTable,
+  trashItemsTable, suppliersTable,
 } from "@workspace/db/schema";
 import { eq, ilike, sql, and, isNull, or, desc, ne, notInArray } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middlewares/auth.js";
@@ -240,8 +240,12 @@ router.get("/receipts", requireAuth, async (req, res) => {
   const offset = (pageNum - 1) * limitNum;
   try {
     const [total] = await db.select({ count: sql<number>`count(*)` }).from(receiptsTable).where(isNull(receiptsTable.deletedAt));
-    const receipts = await db.select().from(receiptsTable).where(isNull(receiptsTable.deletedAt))
+    const rows = await db.select({ receipt: receiptsTable, supplierName: suppliersTable.name })
+      .from(receiptsTable)
+      .leftJoin(suppliersTable, eq(receiptsTable.supplierId, suppliersTable.id))
+      .where(isNull(receiptsTable.deletedAt))
       .orderBy(desc(receiptsTable.createdAt)).limit(limitNum).offset(offset);
+    const receipts = rows.map(r => ({ ...r.receipt, supplierName: r.supplierName }));
     res.json({ data: receipts, total: Number(total.count), page: pageNum, limit: limitNum });
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
