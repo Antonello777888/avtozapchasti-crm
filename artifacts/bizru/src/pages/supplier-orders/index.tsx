@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useSupplierOrders, useUpdateSupplierOrder, useSuppliers, useDeleteSupplierOrder, useMe } from "@/lib/api";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { ClipboardList, ChevronDown, Trash2 } from "lucide-react";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
@@ -88,7 +88,9 @@ export default function SupplierOrdersPage() {
               const st = STATUS_LABELS[order.status] ?? { label: order.status, color: "bg-gray-100 text-gray-600" };
               return (
                 <tr key={order.id} className="border-b border-border last:border-0 hover:bg-muted/20 group">
-                  <td className="px-4 py-3 font-mono font-medium text-primary">{order.number}</td>
+                  <td className="px-4 py-3 font-mono font-medium">
+                    <Link href={`/supplier-orders/${order.id}`} className="text-primary hover:underline">{order.number}</Link>
+                  </td>
                   <td className="px-4 py-3 text-muted-foreground">{format(new Date(order.createdAt), "dd.MM.yyyy", { locale: ru })}</td>
                   <td className="px-4 py-3">
                     {order.supplierName && order.supplierId

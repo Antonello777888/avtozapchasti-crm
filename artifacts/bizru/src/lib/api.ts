@@ -284,6 +284,18 @@ export function useUpdateSupplierOrder() {
   const qc = useQueryClient();
   return useMutation({ mutationFn: ({ id, data }: { id: number; data: any }) => put<any>(`/supplier-orders/${id}`, data), onSuccess: () => qc.invalidateQueries({ queryKey: ["supplier-orders"] }) });
 }
+export function useAddSupplierOrderItem() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: ({ orderId, data }: { orderId: number; data: any }) => post<any>(`/supplier-orders/${orderId}/items`, data), onSuccess: (_, { orderId }) => qc.invalidateQueries({ queryKey: ["supplier-orders", orderId] }) });
+}
+export function useUpdateSupplierOrderItem() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: ({ orderId, itemId, data }: { orderId: number; itemId: number; data: any }) => put<any>(`/supplier-orders/${orderId}/items/${itemId}`, data), onSuccess: (_, { orderId }) => qc.invalidateQueries({ queryKey: ["supplier-orders", orderId] }) });
+}
+export function useDeleteSupplierOrderItem() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: ({ orderId, itemId }: { orderId: number; itemId: number }) => del<any>(`/supplier-orders/${orderId}/items/${itemId}`), onSuccess: (_, { orderId }) => qc.invalidateQueries({ queryKey: ["supplier-orders", orderId] }) });
+}
 
 export function useDeleteSupplierOrder() {
   const qc = useQueryClient();

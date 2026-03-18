@@ -1,16 +1,16 @@
 import { useState, useRef, useEffect } from "react";
 import { useRoute, Link, useLocation } from "wouter";
 import {
-  useOrder, useUpdateOrder, useAddOrderItem, useDeleteOrderItem,
+  useOrder, useUpdateOrder, useUpdateOrderItem, useAddOrderItem, useDeleteOrderItem,
   useRealizeOrder, useAddOrderPayment, useWarehouses, useFinanceAccounts,
   useProducts, useAddOrderExtra, useReturnOrder, useCreateSupplierOrder, useSuppliers,
-  useDeleteOrder, useMe,
+  useDeleteOrder, useMe, useClients, useUsers,
 } from "@/lib/api";
 import { RequestDeleteModal } from "@/components/RequestDeleteModal";
 import {
   ArrowLeft, Plus, Trash2, CreditCard, Send, RotateCcw, Package,
   ChevronDown, AlertTriangle, FileText, TrendingUp, TrendingDown,
-  ShoppingBag, ArrowUpCircle, ArrowDownCircle, X, Search,
+  ShoppingBag, ArrowUpCircle, ArrowDownCircle, X, Search, Pencil, Lock, Check,
 } from "lucide-react";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
@@ -59,10 +59,13 @@ export default function OrderDetailPage() {
   const { data: accounts } = useFinanceAccounts();
   const { data: productsData } = useProducts({ limit: 200 });
   const { data: suppliersData } = useSuppliers();
+  const { data: clientsData } = useClients({ limit: 200 });
+  const { data: usersData } = useUsers();
   const { toast } = useToast();
 
   const [, navigate] = useLocation();
   const updateMut = useUpdateOrder();
+  const updateItemMut = useUpdateOrderItem();
   const addItemMut = useAddOrderItem();
   const deleteItemMut = useDeleteOrderItem();
   const realizeMut = useRealizeOrder();
@@ -116,8 +119,16 @@ export default function OrderDetailPage() {
     quantity: "1", retailPrice: "0", costPrice: "0",
   });
 
+  const [editingItemId, setEditingItemId] = useState<number | null>(null);
+  const [editItemForm, setEditItemForm] = useState({ quantity: "", retailPrice: "", costPrice: "", notes: "" });
+
+  const [showEditOrderModal, setShowEditOrderModal] = useState(false);
+  const [editOrderForm, setEditOrderForm] = useState({ clientId: "", comment: "", internalNote: "", managerId: "" });
+
   const products = productsData?.data ?? [];
   const suppliers = suppliersData?.data ?? [];
+  const clients = clientsData?.data ?? [];
+  const users = (usersData as any) ?? [];
 
   const filteredProducts = productSearch.length > 1
     ? products.filter((p: any) =>
@@ -282,6 +293,61 @@ export default function OrderDetailPage() {
       refetch();
       setShowSupplierOrderModal(false);
       toast({ title: "Заказ поставщику создан" });
+    } catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
+  }
+
+  function startEditItem(item: any) {
+    setEditingItemId(item.id);
+    setEditItemForm({ quantity: item.quantity, retailPrice: item.retailPrice, costPrice: item.costPrice || "", notes: item.notes || "" });
+  }
+
+  async function handleSaveItem() {
+    if (!editingItemId) return;
+    const item = (order.items || []).find((i: any) => i.id === editingItemId);
+    if (item?.status === "realized") {
+      const realizedQty = Number(item.quantity);
+      if (Number(editItemForm.quantity) < realizedQty) {
+        toast({ title: "Нельзя уменьшить количество", description: `По позиции уже реализовано ${realizedQty} шт.`, variant: "destructive" });
+        return;
+      }
+    }
+    try {
+      await updateItemMut.mutateAsync({ orderId: id, itemId: editingItemId, data: editItemForm });
+      refetch();
+      setEditingItemId(null);
+      toast({ title: "Позиция обновлена" });
+    } catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
+  }
+
+  function openEditOrderModal() {
+    setEditOrderForm({
+      clientId: order.clientId ? String(order.clientId) : "",
+      comment: order.comment || "",
+      internalNote: order.internalNote || "",
+      managerId: order.managerId ? String(order.managerId) : "",
+    });
+    setShowEditOrderModal(true);
+  }
+
+  async function handleSaveOrderHeader() {
+    const hasRealizations = (order.realizations?.length || 0) > 0;
+    const clientChanged = editOrderForm.clientId !== String(order.clientId || "");
+    if (hasRealizations && clientChanged) {
+      if (!confirm("По заказу уже есть реализации. Смена клиента не отменяет связанные документы. Продолжить?")) return;
+    }
+    try {
+      await updateMut.mutateAsync({
+        id,
+        data: {
+          clientId: editOrderForm.clientId ? parseInt(editOrderForm.clientId) : null,
+          comment: editOrderForm.comment,
+          internalNote: editOrderForm.internalNote,
+          managerId: editOrderForm.managerId ? parseInt(editOrderForm.managerId) : null,
+        },
+      });
+      refetch();
+      setShowEditOrderModal(false);
+      toast({ title: "Заказ обновлён" });
     } catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
   }
 
@@ -456,14 +522,14 @@ export default function OrderDetailPage() {
                 <thead className="bg-muted/50 border-b border-border">
                   <tr>
                     <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Товар</th>
-                    <th className="text-right px-3 py-3 font-semibold text-muted-foreground w-14">Кол.</th>
-                    <th className="text-right px-3 py-3 font-semibold text-muted-foreground w-24">Розн.</th>
-                    <th className="text-right px-3 py-3 font-semibold text-muted-foreground w-24">Закуп.</th>
+                    <th className="text-right px-3 py-3 font-semibold text-muted-foreground w-20">Кол.</th>
+                    <th className="text-right px-3 py-3 font-semibold text-muted-foreground w-28">Розн. цена</th>
+                    <th className="text-right px-3 py-3 font-semibold text-muted-foreground w-28">Закуп. цена</th>
                     <th className="text-right px-3 py-3 font-semibold text-muted-foreground w-16">Марж.</th>
                     <th className="text-right px-3 py-3 font-semibold text-muted-foreground w-24">Сумма</th>
                     <th className="text-center px-2 py-3 font-semibold text-muted-foreground w-20">Обесп.</th>
                     <th className="text-center px-2 py-3 font-semibold text-muted-foreground w-20">Статус</th>
-                    <th className="w-8 px-2 py-3"></th>
+                    <th className="w-16 px-2 py-3"></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -473,9 +539,14 @@ export default function OrderDetailPage() {
                   {(order.items || []).map((item: any) => {
                     const ist = ITEM_STATUS[item.status] ?? { label: item.status, color: "bg-gray-100 text-gray-600" };
                     const sst = SUPPLY_STATUS[item.supplyStatus] ?? SUPPLY_STATUS.pending;
-                    const mgn = margin(item.retailPrice, item.costPrice);
+                    const isEditing = editingItemId === item.id;
+                    const canEdit = item.status === "pending";
+                    const editQty = isEditing ? editItemForm.quantity : item.quantity;
+                    const editRetail = isEditing ? editItemForm.retailPrice : item.retailPrice;
+                    const mgn = margin(editRetail, isEditing ? editItemForm.costPrice : item.costPrice);
+                    const rowTotal = Number(editQty) * Number(editRetail);
                     return (
-                      <tr key={item.id} className="border-b border-border last:border-0 hover:bg-muted/20">
+                      <tr key={item.id} className={`border-b border-border last:border-0 ${isEditing ? "bg-blue-50/50 dark:bg-blue-950/10" : "hover:bg-muted/20"}`}>
                         <td className="px-4 py-2.5">
                           <div className="font-medium text-sm">{item.nameSnapshot}</div>
                           {(item.articleSnapshot || item.brandSnapshot) && (
@@ -483,12 +554,34 @@ export default function OrderDetailPage() {
                               {item.articleSnapshot}{item.articleSnapshot && item.brandSnapshot ? " · " : ""}{item.brandSnapshot}
                             </div>
                           )}
+                          {isEditing && (
+                            <input className="mt-1 w-full border border-border rounded px-2 py-0.5 text-xs bg-background"
+                              placeholder="Заметка к позиции"
+                              value={editItemForm.notes}
+                              onChange={e => setEditItemForm(p => ({ ...p, notes: e.target.value }))} />
+                          )}
+                          {!isEditing && item.notes && <div className="text-xs text-muted-foreground italic mt-0.5">{item.notes}</div>}
                         </td>
-                        <td className="px-3 py-2.5 text-right">{item.quantity}</td>
-                        <td className="px-3 py-2.5 text-right font-mono text-sm">{fmt(item.retailPrice)}</td>
-                        <td className="px-3 py-2.5 text-right font-mono text-sm text-muted-foreground">{item.costPrice ? fmt(item.costPrice) : "—"}</td>
+                        <td className="px-3 py-2.5 text-right">
+                          {isEditing
+                            ? <input type="number" min="0.001" step="any" className="w-16 border border-border rounded px-2 py-0.5 text-sm bg-background text-right"
+                                value={editItemForm.quantity} onChange={e => setEditItemForm(p => ({ ...p, quantity: e.target.value }))} />
+                            : item.quantity}
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-mono text-sm">
+                          {isEditing
+                            ? <input type="number" min="0" step="any" className="w-24 border border-border rounded px-2 py-0.5 text-sm bg-background text-right font-mono"
+                                value={editItemForm.retailPrice} onChange={e => setEditItemForm(p => ({ ...p, retailPrice: e.target.value }))} />
+                            : fmt(item.retailPrice)}
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-mono text-sm text-muted-foreground">
+                          {isEditing
+                            ? <input type="number" min="0" step="any" className="w-24 border border-border rounded px-2 py-0.5 text-sm bg-background text-right font-mono"
+                                value={editItemForm.costPrice} onChange={e => setEditItemForm(p => ({ ...p, costPrice: e.target.value }))} />
+                            : item.costPrice ? fmt(item.costPrice) : "—"}
+                        </td>
                         <td className={`px-3 py-2.5 text-right text-xs font-medium ${mgn === "—" ? "text-muted-foreground" : Number(mgn) > 0 ? "text-green-600" : "text-destructive"}`}>{mgn}</td>
-                        <td className="px-3 py-2.5 text-right font-mono font-medium text-sm">{fmt(Number(item.quantity) * Number(item.retailPrice))}</td>
+                        <td className="px-3 py-2.5 text-right font-mono font-medium text-sm">{fmt(rowTotal)}</td>
                         <td className="px-2 py-2.5 text-center">
                           <span className={`text-xs font-medium ${sst.color}`}>{sst.label}</span>
                         </td>
@@ -496,10 +589,33 @@ export default function OrderDetailPage() {
                           <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium ${ist.color}`}>{ist.label}</span>
                         </td>
                         <td className="px-2 py-2.5 text-center">
-                          {item.status === "pending" && (
-                            <button onClick={() => handleDeleteItem(item.id)} className="text-muted-foreground hover:text-destructive">
-                              <Trash2 size={13} />
-                            </button>
+                          {isEditing ? (
+                            <div className="flex items-center gap-1 justify-center">
+                              <button onClick={handleSaveItem} disabled={updateItemMut.isPending}
+                                className="text-green-600 hover:text-green-700 disabled:opacity-50" title="Сохранить">
+                                <Check size={14} />
+                              </button>
+                              <button onClick={() => setEditingItemId(null)} className="text-muted-foreground hover:text-foreground" title="Отмена">
+                                <X size={14} />
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-1 justify-center">
+                              {canEdit ? (
+                                <button onClick={() => startEditItem(item)} className="text-muted-foreground hover:text-primary" title="Редактировать">
+                                  <Pencil size={13} />
+                                </button>
+                              ) : (
+                                <span title={`Позиция ${ist.label.toLowerCase()} — редактирование ограничено`} className="text-muted-foreground/40 cursor-help">
+                                  <Lock size={12} />
+                                </span>
+                              )}
+                              {item.status === "pending" && (
+                                <button onClick={() => handleDeleteItem(item.id)} className="text-muted-foreground hover:text-destructive" title="Удалить позицию">
+                                  <Trash2 size={13} />
+                                </button>
+                              )}
+                            </div>
                           )}
                         </td>
                       </tr>
@@ -631,7 +747,12 @@ export default function OrderDetailPage() {
         <div className="space-y-4">
           {/* Client card */}
           <div className="border border-border rounded-xl p-5 bg-card shadow-sm">
-            <h3 className="font-semibold mb-3 text-xs text-muted-foreground uppercase tracking-wider">Клиент</h3>
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="font-semibold text-xs text-muted-foreground uppercase tracking-wider">Клиент</h3>
+              <button onClick={openEditOrderModal} className="text-muted-foreground hover:text-primary transition-colors" title="Редактировать заказ">
+                <Pencil size={13} />
+              </button>
+            </div>
             {order.clientName ? (
               <div>
                 <Link href={`/clients/${order.clientId}`} className="font-semibold hover:underline text-primary">
@@ -1127,6 +1248,67 @@ export default function OrderDetailPage() {
           entityDescription={`Заказ #${order.number}`}
           onClose={() => setShowRequestDelete(false)}
         />
+      )}
+
+      {/* Edit Order Modal */}
+      {showEditOrderModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/50" onClick={() => setShowEditOrderModal(false)} />
+          <div className="relative bg-background rounded-xl shadow-2xl w-full max-w-lg p-6">
+            <div className="flex items-center justify-between mb-5">
+              <h2 className="text-lg font-bold">Редактировать заказ</h2>
+              <button onClick={() => setShowEditOrderModal(false)}><X size={18} className="text-muted-foreground" /></button>
+            </div>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium mb-1">Клиент</label>
+                <select className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background"
+                  value={editOrderForm.clientId}
+                  onChange={e => setEditOrderForm(p => ({ ...p, clientId: e.target.value }))}>
+                  <option value="">— Без клиента —</option>
+                  {clients.map((c: any) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
+                {(order.realizations?.length || 0) > 0 && (
+                  <p className="text-xs text-yellow-600 mt-1">⚠ По заказу уже есть реализации. Смена клиента не отменяет связанные документы.</p>
+                )}
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">Ответственный менеджер</label>
+                <select className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background"
+                  value={editOrderForm.managerId}
+                  onChange={e => setEditOrderForm(p => ({ ...p, managerId: e.target.value }))}>
+                  <option value="">— Не назначен —</option>
+                  {(Array.isArray(users) ? users : []).map((u: any) => (
+                    <option key={u.id} value={u.id}>{u.name || u.email}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">Комментарий</label>
+                <textarea className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background resize-none" rows={2}
+                  placeholder="Комментарий к заказу..."
+                  value={editOrderForm.comment}
+                  onChange={e => setEditOrderForm(p => ({ ...p, comment: e.target.value }))} />
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">Внутренняя заметка</label>
+                <textarea className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background resize-none border-yellow-300 focus:border-yellow-500" rows={2}
+                  placeholder="Видна только сотрудникам..."
+                  value={editOrderForm.internalNote}
+                  onChange={e => setEditOrderForm(p => ({ ...p, internalNote: e.target.value }))} />
+              </div>
+            </div>
+            <div className="flex gap-2 justify-end mt-6">
+              <button onClick={() => setShowEditOrderModal(false)} className="px-4 py-2 text-sm border border-border rounded-lg hover:bg-muted">Отмена</button>
+              <button onClick={handleSaveOrderHeader} disabled={updateMut.isPending}
+                className="px-4 py-2 text-sm bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 disabled:opacity-50">
+                {updateMut.isPending ? "Сохранение..." : "Сохранить"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

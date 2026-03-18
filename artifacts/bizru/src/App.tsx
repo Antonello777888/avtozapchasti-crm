@@ -31,6 +31,7 @@ import Finance from "@/pages/finance/index";
 
 // Supplier Orders
 import SupplierOrders from "@/pages/supplier-orders/index";
+import SupplierOrderDetail from "@/pages/supplier-orders/[id]";
 
 // Reports
 import Reports from "@/pages/reports/index";
@@ -89,6 +90,7 @@ function ProtectedRoutes() {
 
         {/* Supplier orders */}
         <Route path="/supplier-orders" component={SupplierOrders} />
+        <Route path="/supplier-orders/:id" component={SupplierOrderDetail} />
 
         {/* Reports */}
         <Route path="/reports" component={Reports} />

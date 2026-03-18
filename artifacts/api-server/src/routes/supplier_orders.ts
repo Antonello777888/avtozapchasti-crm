@@ -105,6 +105,54 @@ router.get("/supplier-orders/:id/linked-documents", requireAuth, async (req, res
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 
+// ── Supplier order items CRUD ──────────────────────────────────────────────
+router.post("/supplier-orders/:id/items", requireAuth, async (req, res) => {
+  const orderId = parseInt(req.params.id);
+  const { productId, nameSnapshot, articleSnapshot, quantity, costPrice } = req.body;
+  try {
+    const total = String(Number(costPrice || 0) * Number(quantity || 1));
+    const [item] = await db.insert(supplierOrderItemsTable).values({
+      supplierOrderId: orderId, productId: productId || null,
+      nameSnapshot, articleSnapshot: articleSnapshot || null,
+      quantity: String(quantity), costPrice: String(costPrice || 0), total,
+    }).returning();
+    await recalcSupplierOrderTotal(orderId);
+    res.status(201).json(item);
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+router.put("/supplier-orders/:id/items/:itemId", requireAuth, async (req, res) => {
+  const orderId = parseInt(req.params.id);
+  const itemId = parseInt(req.params.itemId);
+  const { nameSnapshot, articleSnapshot, quantity, costPrice } = req.body;
+  try {
+    const total = String(Number(costPrice || 0) * Number(quantity || 1));
+    const [item] = await db.update(supplierOrderItemsTable)
+      .set({ nameSnapshot, articleSnapshot: articleSnapshot || null, quantity: String(quantity), costPrice: String(costPrice || 0), total })
+      .where(eq(supplierOrderItemsTable.id, itemId)).returning();
+    await recalcSupplierOrderTotal(orderId);
+    res.json(item);
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+router.delete("/supplier-orders/:id/items/:itemId", requireAuth, async (req, res) => {
+  const orderId = parseInt(req.params.id);
+  const itemId = parseInt(req.params.itemId);
+  try {
+    await db.delete(supplierOrderItemsTable).where(eq(supplierOrderItemsTable.id, itemId));
+    await recalcSupplierOrderTotal(orderId);
+    res.json({ success: true });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+async function recalcSupplierOrderTotal(orderId: number) {
+  const items = await db.select({ total: supplierOrderItemsTable.total })
+    .from(supplierOrderItemsTable).where(eq(supplierOrderItemsTable.supplierOrderId, orderId));
+  const totalCost = items.reduce((s, i) => s + Number(i.total || 0), 0);
+  await db.update(supplierOrdersTable).set({ totalCost: String(totalCost), updatedAt: new Date() })
+    .where(eq(supplierOrdersTable.id, orderId));
+}
+
 // ── Delete supplier order ──────────────────────────────────────────────
 router.delete("/supplier-orders/:id", requireAuth, requireRole("admin"), async (req, res) => {
   const user = (req as any).currentUser;
