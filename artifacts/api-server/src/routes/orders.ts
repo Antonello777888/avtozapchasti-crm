@@ -13,6 +13,28 @@ import {
 import { eq, ilike, sql, and, desc, inArray, or, isNull } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middlewares/auth.js";
 
+async function findOrCreateProduct(nameSnapshot: string, articleSnapshot?: string, brandSnapshot?: string, costPrice?: string, retailPrice?: string, createdBy?: number): Promise<number | null> {
+  if (!nameSnapshot?.trim()) return null;
+  const article = articleSnapshot?.trim().toUpperCase() || null;
+  const name = nameSnapshot.trim();
+  // 1. Try find by article
+  if (article) {
+    const [existing] = await db.select({ id: productsTable.id }).from(productsTable)
+      .where(and(ilike(productsTable.article, article), isNull(productsTable.deletedAt)));
+    if (existing) return existing.id;
+  }
+  // 2. Try find by exact name
+  const [byName] = await db.select({ id: productsTable.id }).from(productsTable)
+    .where(and(ilike(productsTable.name, name), isNull(productsTable.deletedAt)));
+  if (byName) return byName.id;
+  // 3. Create new product
+  const [created] = await db.insert(productsTable).values({
+    name, article, brand: brandSnapshot?.trim() || null,
+    createdBy: createdBy || null,
+  }).returning({ id: productsTable.id });
+  return created.id;
+}
+
 const router = Router();
 
 function getNextNumber(prefix: string) {
@@ -157,10 +179,16 @@ router.put("/orders/:id", requireAuth, async (req, res) => {
 // ── Add item to order ──────────────────────────────────────────────
 router.post("/orders/:id/items", requireAuth, async (req, res) => {
   const orderId = parseInt(req.params.id);
+  const user = (req as any).currentUser;
   const { productId, articleSnapshot, brandSnapshot, nameSnapshot, quantity, retailPrice, costPrice, notes } = req.body;
   try {
+    // Auto-create product in catalog if not linked yet
+    const resolvedProductId = productId
+      ? productId
+      : await findOrCreateProduct(nameSnapshot, articleSnapshot, brandSnapshot, costPrice, retailPrice, user?.id);
+
     const [item] = await db.insert(customerOrderItemsTable).values({
-      orderId, productId: productId || null,
+      orderId, productId: resolvedProductId || null,
       articleSnapshot, brandSnapshot, nameSnapshot,
       quantity: String(quantity), retailPrice: String(retailPrice),
       costPrice: costPrice ? String(costPrice) : null,

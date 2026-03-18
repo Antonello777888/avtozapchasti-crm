@@ -12,6 +12,25 @@ import { requireAuth, requireRole } from "../middlewares/auth.js";
 
 const upload = multer({ storage: multer.memoryStorage() });
 
+async function findOrCreateProduct(nameSnapshot: string, articleSnapshot?: string, brandSnapshot?: string, createdBy?: number): Promise<number | null> {
+  if (!nameSnapshot?.trim()) return null;
+  const article = articleSnapshot?.trim().toUpperCase() || null;
+  const name = nameSnapshot.trim();
+  if (article) {
+    const [existing] = await db.select({ id: productsTable.id }).from(productsTable)
+      .where(and(ilike(productsTable.article, article), isNull(productsTable.deletedAt)));
+    if (existing) return existing.id;
+  }
+  const [byName] = await db.select({ id: productsTable.id }).from(productsTable)
+    .where(and(ilike(productsTable.name, name), isNull(productsTable.deletedAt)));
+  if (byName) return byName.id;
+  const [created] = await db.insert(productsTable).values({
+    name, article, brand: brandSnapshot?.trim() || null,
+    createdBy: createdBy || null,
+  }).returning({ id: productsTable.id });
+  return created.id;
+}
+
 const router = Router();
 
 function nextNumber(prefix: string) {
@@ -442,14 +461,20 @@ router.post("/receipts", requireAuth, async (req, res) => {
       totalCost: String(totalCost), comment, createdBy: user.id,
     }).returning();
     if (items.length > 0) {
-      await db.insert(receiptItemsTable).values(items.map((it: any) => ({
-        receiptId: receipt.id, productId: it.productId || null,
-        nameSnapshot: it.nameSnapshot || it.name,
-        articleSnapshot: it.articleSnapshot || it.article,
-        quantity: String(it.quantity),
-        costPrice: String(it.costPrice),
-        total: String(Number(it.costPrice) * Number(it.quantity)),
-      })));
+      const resolvedItems = await Promise.all(items.map(async (it: any) => {
+        const resolvedProductId = it.productId
+          ? it.productId
+          : await findOrCreateProduct(it.nameSnapshot || it.name, it.articleSnapshot || it.article, it.brandSnapshot, user?.id);
+        return {
+          receiptId: receipt.id, productId: resolvedProductId || null,
+          nameSnapshot: it.nameSnapshot || it.name,
+          articleSnapshot: it.articleSnapshot || it.article,
+          quantity: String(it.quantity),
+          costPrice: String(it.costPrice),
+          total: String(Number(it.costPrice) * Number(it.quantity)),
+        };
+      }));
+      await db.insert(receiptItemsTable).values(resolvedItems);
     }
     res.status(201).json(await getReceiptFull(receipt.id));
   } catch (e: any) { res.status(500).json({ error: e.message }); }
