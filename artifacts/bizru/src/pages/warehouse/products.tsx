@@ -255,7 +255,7 @@ export default function ProductsPage() {
             <div className="p-6 space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div><label className="block text-sm font-medium mb-1">Артикул</label>
-                  <input className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background font-mono" value={form.article} onChange={e => setForm(p => ({ ...p, article: e.target.value }))} placeholder="FI-001-045" /></div>
+                  <input className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background font-mono" value={form.article} onChange={e => setForm(p => ({ ...p, article: e.target.value.replace(/[^A-Za-z0-9]/g, "").toUpperCase() }))} placeholder="FI001045" /></div>
                 <div><label className="block text-sm font-medium mb-1">Бренд</label>
                   <input className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background" value={form.brand} onChange={e => setForm(p => ({ ...p, brand: e.target.value }))} placeholder="Bosch" /></div>
               </div>
