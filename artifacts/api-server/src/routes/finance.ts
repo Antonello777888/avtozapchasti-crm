@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
 import { financeAccountsTable, paymentsTable, paymentItemsTable, customerOrdersTable } from "@workspace/db/schema";
-import { eq, ilike, sql, and, desc, gte, lte } from "drizzle-orm";
+import { eq, ilike, sql, and, desc, gte, lte, isNull } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middlewares/auth.js";
 
 const router = Router();
@@ -42,11 +42,11 @@ router.get("/finance/payments", requireAuth, async (req, res) => {
   const pageNum = parseInt(page), limitNum = parseInt(limit);
   const offset = (pageNum - 1) * limitNum;
   try {
-    const conds: any[] = [];
+    const conds: any[] = [isNull(paymentsTable.deletedAt)];
     if (type) conds.push(eq(paymentsTable.type, type as any));
     if (dateFrom) conds.push(gte(paymentsTable.createdAt, new Date(dateFrom)));
     if (dateTo) conds.push(lte(paymentsTable.createdAt, new Date(dateTo)));
-    const where = conds.length ? and(...conds) : undefined;
+    const where = and(...conds);
 
     const [total] = await db.select({ count: sql<number>`count(*)` }).from(paymentsTable).where(where);
     const rows = await db.select({ payment: paymentsTable, orderNumber: customerOrdersTable.number })
@@ -66,10 +66,10 @@ router.get("/finance/summary", requireAuth, async (req, res) => {
     const accounts = await db.select().from(financeAccountsTable).where(eq(financeAccountsTable.isActive, true));
     const totalBalance = accounts.reduce((s, a) => s + Number(a.balance), 0);
 
-    const conds: any[] = [];
+    const conds: any[] = [isNull(paymentsTable.deletedAt)];
     if (dateFrom) conds.push(gte(paymentsTable.createdAt, new Date(dateFrom)));
     if (dateTo) conds.push(lte(paymentsTable.createdAt, new Date(dateTo)));
-    const where = conds.length ? and(...conds) : undefined;
+    const where = and(...conds);
 
     const payments = await db.select().from(paymentsTable).where(where);
     const income = payments.filter(p => p.type === "income").reduce((s, p) => s + Number(p.totalAmount), 0);

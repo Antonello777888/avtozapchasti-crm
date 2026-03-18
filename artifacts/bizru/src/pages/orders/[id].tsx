@@ -5,6 +5,7 @@ import {
   useRealizeOrder, useAddOrderPayment, useWarehouses, useFinanceAccounts,
   useProducts, useAddOrderExtra, useReturnOrder, useCreateSupplierOrder, useSuppliers,
   useDeleteOrder, useMe, useClients, useUsers,
+  useDeletePayment, useDeleteRealization, useDeleteReturn, useDeleteOrderExtra,
 } from "@/lib/api";
 import { RequestDeleteModal } from "@/components/RequestDeleteModal";
 import {
@@ -76,6 +77,10 @@ export default function OrderDetailPage() {
   const { data: currentUser } = useMe();
   const isAdmin = (currentUser as any)?.role === "admin";
   const deleteOrderMut = useDeleteOrder();
+  const deletePaymentMut = useDeletePayment();
+  const deleteRealizationMut = useDeleteRealization();
+  const deleteReturnMut = useDeleteReturn();
+  const deleteExtraMut = useDeleteOrderExtra();
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteCascade, setDeleteCascade] = useState(false);
   const [showRequestDelete, setShowRequestDelete] = useState(false);
@@ -637,18 +642,25 @@ export default function OrderDetailPage() {
                 {(order.payments || []).map((p: any) => (
                   <div key={`pay-${p.id}`} className="px-5 py-3 flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                      <div className="w-7 h-7 rounded-full bg-green-100 flex items-center justify-center">
-                        <ArrowUpCircle size={14} className="text-green-600" />
+                      <div className={`w-7 h-7 rounded-full flex items-center justify-center ${p.type === "income" ? "bg-green-100" : "bg-red-100"}`}>
+                        {p.type === "income" ? <ArrowUpCircle size={14} className="text-green-600" /> : <ArrowDownCircle size={14} className="text-red-500" />}
                       </div>
                       <div>
-                        <div className="text-sm font-medium">Оплата</div>
+                        <div className="text-sm font-medium">{p.type === "income" ? "Приход оплаты" : "Расход"}</div>
                         <div className="text-xs text-muted-foreground">
                           {format(new Date(p.createdAt), "dd.MM.yyyy HH:mm")} {p.comment && `· ${p.comment}`}
                         </div>
                       </div>
                     </div>
-                    <div className={`font-mono font-bold text-sm ${p.type === "income" ? "text-green-600" : "text-destructive"}`}>
-                      {p.type === "income" ? "+" : "−"}{fmt(p.totalAmount)} ₽
+                    <div className="flex items-center gap-3">
+                      <div className={`font-mono font-bold text-sm ${p.type === "income" ? "text-green-600" : "text-destructive"}`}>
+                        {p.type === "income" ? "+" : "−"}{fmt(p.totalAmount)} ₽
+                      </div>
+                      {isAdmin && (
+                        <button onClick={async () => { if (!confirm("Удалить оплату? Баланс счёта будет скорректирован.")) return; try { await deletePaymentMut.mutateAsync({ orderId: id, paymentId: p.id }); refetch(); toast({ title: "Оплата удалена" }); } catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); } }} className="text-muted-foreground hover:text-destructive transition-colors" title="Удалить">
+                          <Trash2 size={14} />
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -666,8 +678,15 @@ export default function OrderDetailPage() {
                         <div className="text-xs text-muted-foreground">{format(new Date(e.createdAt), "dd.MM.yyyy HH:mm")}</div>
                       </div>
                     </div>
-                    <div className={`font-mono font-bold text-sm ${e.type === "income" ? "text-green-600" : "text-destructive"}`}>
-                      {e.type === "income" ? "+" : "−"}{fmt(e.amount)} ₽
+                    <div className="flex items-center gap-3">
+                      <div className={`font-mono font-bold text-sm ${e.type === "income" ? "text-green-600" : "text-destructive"}`}>
+                        {e.type === "income" ? "+" : "−"}{fmt(e.amount)} ₽
+                      </div>
+                      {isAdmin && (
+                        <button onClick={async () => { if (!confirm("Удалить доп. запись?")) return; try { await deleteExtraMut.mutateAsync({ orderId: id, extraId: e.id }); refetch(); toast({ title: "Запись удалена" }); } catch (ex: any) { toast({ title: "Ошибка", description: ex.message, variant: "destructive" }); } }} className="text-muted-foreground hover:text-destructive transition-colors" title="Удалить">
+                          <Trash2 size={14} />
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -683,7 +702,14 @@ export default function OrderDetailPage() {
                         <div className="text-xs text-muted-foreground">Реализация · {format(new Date(r.date || r.createdAt), "dd.MM.yyyy")}</div>
                       </div>
                     </div>
-                    <div className="font-mono text-sm font-medium">{fmt(r.totalRevenue)} ₽</div>
+                    <div className="flex items-center gap-3">
+                      <div className="font-mono text-sm font-medium">{fmt(r.totalRevenue)} ₽</div>
+                      {isAdmin && (
+                        <button onClick={async () => { if (!confirm(`Удалить реализацию ${r.number}? Позиции вернутся в статус "ожидает", остатки будут восстановлены.`)) return; try { await deleteRealizationMut.mutateAsync({ orderId: id, realizationId: r.id }); refetch(); toast({ title: "Реализация удалена", description: "Остатки восстановлены" }); } catch (ex: any) { toast({ title: "Ошибка", description: ex.message, variant: "destructive" }); } }} className="text-muted-foreground hover:text-destructive transition-colors" title="Удалить">
+                          <Trash2 size={14} />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))}
                 {/* Returns */}
@@ -702,7 +728,14 @@ export default function OrderDetailPage() {
                         </div>
                       </div>
                     </div>
-                    <div className="font-mono text-sm font-medium text-destructive">−{fmt(r.totalRefund)} ₽</div>
+                    <div className="flex items-center gap-3">
+                      <div className="font-mono text-sm font-medium text-destructive">−{fmt(r.totalRefund)} ₽</div>
+                      {isAdmin && (
+                        <button onClick={async () => { if (!confirm(`Удалить возврат ${r.number}?${r.returnToStock ? " Товар будет списан со склада обратно." : ""}`)) return; try { await deleteReturnMut.mutateAsync({ orderId: id, returnId: r.id }); refetch(); toast({ title: "Возврат удалён" }); } catch (ex: any) { toast({ title: "Ошибка", description: ex.message, variant: "destructive" }); } }} className="text-muted-foreground hover:text-destructive transition-colors" title="Удалить">
+                          <Trash2 size={14} />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))}
                 {/* Supplier orders */}

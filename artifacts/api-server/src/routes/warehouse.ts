@@ -525,6 +525,7 @@ router.post("/receipts/:id/post", requireAuth, async (req, res) => {
           eq(customerOrderItemsTable.status, "pending"),
           eq(customerOrderItemsTable.supplyStatus, "pending"),
           notInArray(customerOrdersTable.status, ["cancelled", "return"]),
+          isNull(customerOrdersTable.deletedAt),
         ];
         if (item.productId) {
           conds.push(eq(customerOrderItemsTable.productId, item.productId));

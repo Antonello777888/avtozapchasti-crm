@@ -410,7 +410,7 @@ router.post("/orders/:id/payments", requireAuth, async (req, res) => {
     // Update order paid
     await db.execute(sql`
       UPDATE customer_orders SET total_paid = (
-        SELECT COALESCE(SUM(total_amount), 0) FROM payments WHERE order_id = ${orderId} AND type = 'income'
+        SELECT COALESCE(SUM(total_amount), 0) FROM payments WHERE order_id = ${orderId} AND type = 'income' AND deleted_at IS NULL
       ) WHERE id = ${orderId}
     `);
 
@@ -435,15 +435,148 @@ router.post("/orders/:id/extras", requireAuth, async (req, res) => {
   }
 });
 
+// ── Delete payment ──────────────────────────────────────────────
+router.delete("/orders/:orderId/payments/:paymentId", requireAuth, requireRole("admin"), async (req, res) => {
+  const orderId = parseInt(req.params.orderId);
+  const paymentId = parseInt(req.params.paymentId);
+  try {
+    const [payment] = await db.select().from(paymentsTable)
+      .where(and(eq(paymentsTable.id, paymentId), eq(paymentsTable.orderId, orderId), isNull(paymentsTable.deletedAt)));
+    if (!payment) return res.status(404).json({ error: "Payment not found" });
+
+    // Reverse account balances
+    const payItems = await db.select().from(paymentItemsTable).where(eq(paymentItemsTable.paymentId, paymentId));
+    for (const pi of payItems) {
+      const delta = payment.type === "income" ? -Number(pi.amount) : Number(pi.amount);
+      await db.execute(sql`UPDATE finance_accounts SET balance = balance + ${delta} WHERE id = ${pi.accountId}`);
+    }
+
+    // Soft-delete payment
+    await db.update(paymentsTable).set({ deletedAt: new Date() }).where(eq(paymentsTable.id, paymentId));
+
+    // Recalc total_paid on order
+    await db.execute(sql`
+      UPDATE customer_orders SET total_paid = (
+        SELECT COALESCE(SUM(total_amount), 0) FROM payments WHERE order_id = ${orderId} AND type = 'income' AND deleted_at IS NULL
+      ) WHERE id = ${orderId}
+    `);
+
+    res.json({ success: true });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+// ── Delete realization ──────────────────────────────────────────────
+router.delete("/orders/:orderId/realizations/:realizationId", requireAuth, requireRole("admin"), async (req, res) => {
+  const orderId = parseInt(req.params.orderId);
+  const realizationId = parseInt(req.params.realizationId);
+  try {
+    const [real] = await db.select().from(realizationsTable)
+      .where(and(eq(realizationsTable.id, realizationId), eq(realizationsTable.orderId, orderId), isNull(realizationsTable.deletedAt)));
+    if (!real) return res.status(404).json({ error: "Realization not found" });
+
+    const realItems = await db.select().from(realizationItemsTable)
+      .where(eq(realizationItemsTable.realizationId, realizationId));
+
+    for (const item of realItems) {
+      // Restore stock
+      if (item.productId && real.warehouseId) {
+        await db.execute(sql`
+          UPDATE stock_levels SET quantity = quantity + ${Number(item.quantity)}
+          WHERE product_id = ${item.productId} AND warehouse_id = ${real.warehouseId}
+        `);
+      }
+      // Revert item status back to pending
+      if (item.orderItemId) {
+        await db.update(customerOrderItemsTable)
+          .set({ status: "pending", updatedAt: new Date() })
+          .where(eq(customerOrderItemsTable.id, item.orderItemId));
+      }
+    }
+
+    // Remove stock movements for this realization
+    await db.delete(stockMovementsTable).where(
+      and(eq(stockMovementsTable.documentType, "realization"), eq(stockMovementsTable.documentId, realizationId))
+    );
+
+    // Soft-delete realization
+    await db.update(realizationsTable).set({ deletedAt: new Date() }).where(eq(realizationsTable.id, realizationId));
+
+    // Revert order status if no more realizations
+    const remaining = await db.select().from(realizationsTable)
+      .where(and(eq(realizationsTable.orderId, orderId), isNull(realizationsTable.deletedAt)));
+    if (remaining.length === 0) {
+      await db.update(customerOrdersTable)
+        .set({ status: "in_work", updatedAt: new Date() })
+        .where(and(eq(customerOrdersTable.id, orderId), eq(customerOrdersTable.status, "issued")));
+    }
+
+    await recalcOrderTotals(orderId);
+    res.json({ success: true });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+// ── Delete return ──────────────────────────────────────────────
+router.delete("/orders/:orderId/returns/:returnId", requireAuth, requireRole("admin"), async (req, res) => {
+  const orderId = parseInt(req.params.orderId);
+  const returnId = parseInt(req.params.returnId);
+  try {
+    const [ret] = await db.select().from(returnsTable)
+      .where(and(eq(returnsTable.id, returnId), eq(returnsTable.orderId, orderId), isNull(returnsTable.deletedAt)));
+    if (!ret) return res.status(404).json({ error: "Return not found" });
+
+    const retItems = await db.select().from(returnItemsTable).where(eq(returnItemsTable.returnId, returnId));
+
+    for (const item of retItems) {
+      // If was returned to stock, deduct it back
+      if (ret.returnToStock && item.productId && ret.warehouseId) {
+        await db.execute(sql`
+          UPDATE stock_levels SET quantity = GREATEST(0, quantity - ${Number(item.quantity)})
+          WHERE product_id = ${item.productId} AND warehouse_id = ${ret.warehouseId}
+        `);
+      }
+      // Revert item status back to realized
+      if (item.orderItemId) {
+        await db.update(customerOrderItemsTable)
+          .set({ status: "realized", updatedAt: new Date() })
+          .where(eq(customerOrderItemsTable.id, item.orderItemId));
+      }
+    }
+
+    // Remove stock movements for this return
+    await db.delete(stockMovementsTable).where(
+      and(eq(stockMovementsTable.documentType, "return"), eq(stockMovementsTable.documentId, returnId))
+    );
+
+    // Soft-delete return
+    await db.update(returnsTable).set({ deletedAt: new Date() }).where(eq(returnsTable.id, returnId));
+
+    await recalcOrderTotals(orderId);
+    res.json({ success: true });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+// ── Delete order extra ──────────────────────────────────────────────
+router.delete("/orders/:orderId/extras/:extraId", requireAuth, requireRole("admin"), async (req, res) => {
+  const orderId = parseInt(req.params.orderId);
+  const extraId = parseInt(req.params.extraId);
+  try {
+    const [extra] = await db.select().from(orderExtrasTable)
+      .where(and(eq(orderExtrasTable.id, extraId), eq(orderExtrasTable.orderId, orderId)));
+    if (!extra) return res.status(404).json({ error: "Extra not found" });
+    await db.delete(orderExtrasTable).where(eq(orderExtrasTable.id, extraId));
+    res.json({ success: true });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
 // ── Get linked documents (for deletion preview) ──────────────────────────────────────────────
 router.get("/orders/:id/linked-documents", requireAuth, async (req, res) => {
   const id = parseInt(req.params.id);
   try {
-    const payments = await db.select().from(paymentsTable).where(eq(paymentsTable.orderId, id));
+    const payments = await db.select().from(paymentsTable).where(and(eq(paymentsTable.orderId, id), isNull(paymentsTable.deletedAt)));
     const extras = await db.select().from(orderExtrasTable).where(eq(orderExtrasTable.orderId, id));
-    const realizations = await db.select().from(realizationsTable).where(eq(realizationsTable.orderId, id));
-    const returns = await db.select().from(returnsTable).where(eq(returnsTable.orderId, id));
-    const supplierOrders = await db.select().from(supplierOrdersTable).where(eq(supplierOrdersTable.customerOrderId, id));
+    const realizations = await db.select().from(realizationsTable).where(and(eq(realizationsTable.orderId, id), isNull(realizationsTable.deletedAt)));
+    const returns = await db.select().from(returnsTable).where(and(eq(returnsTable.orderId, id), isNull(returnsTable.deletedAt)));
+    const supplierOrders = await db.select().from(supplierOrdersTable).where(and(eq(supplierOrdersTable.customerOrderId, id), isNull(supplierOrdersTable.deletedAt)));
     res.json({ payments, extras, realizations, returns, supplierOrders });
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
@@ -553,7 +686,7 @@ router.get("/orders/:id/payments", requireAuth, async (req, res) => {
   const orderId = parseInt(req.params.id);
   try {
     const payments = await db.select().from(paymentsTable)
-      .where(eq(paymentsTable.orderId, orderId))
+      .where(and(eq(paymentsTable.orderId, orderId), isNull(paymentsTable.deletedAt)))
       .orderBy(desc(paymentsTable.createdAt));
     res.json(payments);
   } catch (e: any) {
@@ -590,11 +723,11 @@ async function getOrderFull(id: number) {
     .leftJoin(productsTable, eq(customerOrderItemsTable.productId, productsTable.id))
     .where(eq(customerOrderItemsTable.orderId, id));
 
-  const payments = await db.select().from(paymentsTable).where(eq(paymentsTable.orderId, id));
+  const payments = await db.select().from(paymentsTable).where(and(eq(paymentsTable.orderId, id), isNull(paymentsTable.deletedAt)));
   const extras = await db.select().from(orderExtrasTable).where(eq(orderExtrasTable.orderId, id));
-  const realizations = await db.select().from(realizationsTable).where(eq(realizationsTable.orderId, id));
-  const rets = await db.select().from(returnsTable).where(eq(returnsTable.orderId, id));
-  const supplierOrders = await db.select().from(supplierOrdersTable).where(eq(supplierOrdersTable.customerOrderId, id));
+  const realizations = await db.select().from(realizationsTable).where(and(eq(realizationsTable.orderId, id), isNull(realizationsTable.deletedAt)));
+  const rets = await db.select().from(returnsTable).where(and(eq(returnsTable.orderId, id), isNull(returnsTable.deletedAt)));
+  const supplierOrders = await db.select().from(supplierOrdersTable).where(and(eq(supplierOrdersTable.customerOrderId, id), isNull(supplierOrdersTable.deletedAt)));
 
   // Calculate profit
   const revenue = items.reduce((s, r) => r.item.status === "realized" ? s + Number(r.item.retailPrice) * Number(r.item.quantity) : s, 0);

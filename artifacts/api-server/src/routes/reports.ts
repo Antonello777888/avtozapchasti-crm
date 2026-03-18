@@ -27,10 +27,13 @@ router.get("/reports/dashboard", requireAuth, async (req, res) => {
       cost: sql<number>`coalesce(sum(total_cost::numeric), 0)`,
     }).from(customerOrdersTable).where(and(...orderStatsConds));
 
+    const payStatsConds: any[] = [isNull(paymentsTable.deletedAt)];
+    if (dateFrom) payStatsConds.push(gte(paymentsTable.createdAt, new Date(dateFrom)));
+    if (dateTo) payStatsConds.push(lte(paymentsTable.createdAt, new Date(dateTo)));
     const [payStats] = await db.select({
       income: sql<number>`coalesce(sum(case when type = 'income' then total_amount::numeric else 0 end), 0)`,
       expense: sql<number>`coalesce(sum(case when type = 'expense' then total_amount::numeric else 0 end), 0)`,
-    }).from(paymentsTable).where(dateConds.length ? and(gte(paymentsTable.createdAt, new Date(dateFrom!)), lte(paymentsTable.createdAt, new Date(dateTo!))) : undefined);
+    }).from(paymentsTable).where(and(...payStatsConds));
 
     const [clientCount] = await db.select({ count: sql<number>`count(*)` }).from(clientsTable).where(isNull(clientsTable.deletedAt));
     const [productCount] = await db.select({ count: sql<number>`count(*)` }).from(productsTable).where(isNull(productsTable.deletedAt));
@@ -76,10 +79,10 @@ router.get("/reports/pnl", requireAuth, async (req, res) => {
     const gross = revenue - cost;
     const margin = revenue > 0 ? (gross / revenue) * 100 : 0;
 
-    const payConds: any[] = [];
+    const payConds: any[] = [isNull(paymentsTable.deletedAt)];
     if (dateFrom) payConds.push(gte(paymentsTable.createdAt, new Date(dateFrom)));
     if (dateTo) payConds.push(lte(paymentsTable.createdAt, new Date(dateTo)));
-    const payments = await db.select().from(paymentsTable).where(payConds.length ? and(...payConds) : undefined);
+    const payments = await db.select().from(paymentsTable).where(and(...payConds));
     const income = payments.filter(p => p.type === "income").reduce((s, p) => s + Number(p.totalAmount), 0);
     const expense = payments.filter(p => p.type === "expense").reduce((s, p) => s + Number(p.totalAmount), 0);
 

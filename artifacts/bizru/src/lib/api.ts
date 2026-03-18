@@ -102,6 +102,38 @@ export function useDeleteOrder() {
     },
   });
 }
+export function useDeletePayment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ orderId, paymentId }: { orderId: number; paymentId: number }) =>
+      apiFetch<any>(`${BASE}/orders/${orderId}/payments/${paymentId}`, { method: "DELETE" }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["orders"] }); qc.invalidateQueries({ queryKey: ["finance-accounts"] }); },
+  });
+}
+export function useDeleteRealization() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ orderId, realizationId }: { orderId: number; realizationId: number }) =>
+      apiFetch<any>(`${BASE}/orders/${orderId}/realizations/${realizationId}`, { method: "DELETE" }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["orders"] }); qc.invalidateQueries({ queryKey: ["stock"] }); },
+  });
+}
+export function useDeleteReturn() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ orderId, returnId }: { orderId: number; returnId: number }) =>
+      apiFetch<any>(`${BASE}/orders/${orderId}/returns/${returnId}`, { method: "DELETE" }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["orders"] }); qc.invalidateQueries({ queryKey: ["stock"] }); },
+  });
+}
+export function useDeleteOrderExtra() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ orderId, extraId }: { orderId: number; extraId: number }) =>
+      apiFetch<any>(`${BASE}/orders/${orderId}/extras/${extraId}`, { method: "DELETE" }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["orders"] }); },
+  });
+}
 
 // ── Clients ──────────────────────────────────────────────
 export function useClients(params?: Record<string, any>) {
