@@ -9,6 +9,7 @@ import {
 } from "@/lib/api";
 import { RequestDeleteModal } from "@/components/RequestDeleteModal";
 import { QuickCreateSupplier } from "@/components/QuickCreate";
+import CreateProductModal from "@/components/CreateProductModal";
 import {
   ArrowLeft, Plus, Trash2, CreditCard, Send, RotateCcw, Package,
   ChevronDown, AlertTriangle, FileText, TrendingUp, TrendingDown,
@@ -87,6 +88,7 @@ export default function OrderDetailPage() {
   const [showRequestDelete, setShowRequestDelete] = useState(false);
 
   const [showAddItem, setShowAddItem] = useState(false);
+  const [showCreateProduct, setShowCreateProduct] = useState(false);
   const [productSearch, setProductSearch] = useState("");
   const [showProductDropdown, setShowProductDropdown] = useState(false);
   const searchRef = useRef<HTMLDivElement>(null);
@@ -464,10 +466,18 @@ export default function OrderDetailPage() {
           <div className="border border-border rounded-xl overflow-hidden bg-card shadow-sm">
             <div className="flex items-center justify-between px-5 py-3.5 border-b border-border bg-muted/30">
               <h2 className="font-semibold">Позиции заказа</h2>
-              <button onClick={() => setShowAddItem(!showAddItem)}
-                className="flex items-center gap-1.5 text-sm text-primary hover:underline">
-                <Plus size={14} /> Добавить
-              </button>
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={() => setShowCreateProduct(true)}
+                  className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground border border-dashed border-border rounded-lg px-2.5 py-1 hover:bg-muted transition-colors"
+                >
+                  <Plus size={13} /> Создать товар
+                </button>
+                <button onClick={() => setShowAddItem(!showAddItem)}
+                  className="flex items-center gap-1.5 text-sm text-primary hover:underline">
+                  <Plus size={14} /> Добавить
+                </button>
+              </div>
             </div>
 
             {showAddItem && (
@@ -1381,6 +1391,30 @@ export default function OrderDetailPage() {
           </div>
         </div>
       )}
+
+      <CreateProductModal
+        open={showCreateProduct}
+        onClose={() => setShowCreateProduct(false)}
+        onCreated={async (product) => {
+          try {
+            await addItemMut.mutateAsync({
+              orderId: id,
+              data: {
+                nameSnapshot: product.name,
+                articleSnapshot: (product as any).article || "",
+                brandSnapshot: (product as any).brand || "",
+                quantity: "1",
+                retailPrice: product.retailPrice || "0",
+                costPrice: product.costPrice || "0",
+              },
+            });
+            refetch();
+            toast({ title: `«${product.name}» создан и добавлен в заказ` });
+          } catch (e: any) {
+            toast({ title: "Товар создан, но не добавлен в заказ", description: e.message, variant: "destructive" });
+          }
+        }}
+      />
     </div>
   );
 }
