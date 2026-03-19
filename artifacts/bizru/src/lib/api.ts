@@ -304,6 +304,17 @@ export function useFinancePayments(params?: Record<string, any>) {
 export function useFinanceSummary(params?: Record<string, any>) {
   return useQuery({ queryKey: ["finance-summary", params], queryFn: () => get<any>("/finance/summary", params) });
 }
+export function useCreatePayment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (data: any) => post<any>("/finance/payments", data),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["finance-payments"] });
+      qc.invalidateQueries({ queryKey: ["finance-accounts"] });
+      qc.invalidateQueries({ queryKey: ["finance-summary"] });
+    },
+  });
+}
 export function useTransfer() {
   const qc = useQueryClient();
   return useMutation({ mutationFn: (data: any) => post<any>("/finance/transfer", data), onSuccess: () => qc.invalidateQueries({ queryKey: ["finance-accounts"] }) });

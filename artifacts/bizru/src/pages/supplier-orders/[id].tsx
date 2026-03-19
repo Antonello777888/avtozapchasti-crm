@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { useRoute, Link } from "wouter";
+import { useRoute, Link, useLocation } from "wouter";
 import {
   useSupplierOrder, useUpdateSupplierOrder, useAddSupplierOrderItem,
   useUpdateSupplierOrderItem, useDeleteSupplierOrderItem, useProducts, useMe,
+  useCreateReceipt, useWarehouses, useCreatePayment, useFinanceAccounts,
 } from "@/lib/api";
-import { ArrowLeft, Plus, Trash2, Pencil, Check, X, Package, Search } from "lucide-react";
+import { ArrowLeft, Plus, Trash2, Pencil, Check, X, Package, Search, FileText, Wallet } from "lucide-react";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
 import { useToast } from "@/hooks/use-toast";
@@ -24,16 +25,21 @@ const fmt = (n: any) => Number(n || 0).toLocaleString("ru-RU", { minimumFraction
 
 export default function SupplierOrderDetailPage() {
   const [, params] = useRoute("/supplier-orders/:id");
+  const [, navigate] = useLocation();
   const id = parseInt(params?.id || "0");
   const { data: order, isLoading, refetch } = useSupplierOrder(id);
   const { data: productsData } = useProducts({ limit: 200 });
   const { data: currentUser } = useMe();
+  const { data: warehouses = [] } = useWarehouses();
+  const { data: financeAccounts = [] } = useFinanceAccounts();
   const { toast } = useToast();
 
   const updateMut = useUpdateSupplierOrder();
   const addItemMut = useAddSupplierOrderItem();
   const updateItemMut = useUpdateSupplierOrderItem();
   const deleteItemMut = useDeleteSupplierOrderItem();
+  const createReceiptMut = useCreateReceipt();
+  const createPaymentMut = useCreatePayment();
 
   const [showStatusMenu, setShowStatusMenu] = useState(false);
   const [editingHeader, setEditingHeader] = useState(false);
@@ -45,6 +51,16 @@ export default function SupplierOrderDetailPage() {
 
   const [editingItemId, setEditingItemId] = useState<number | null>(null);
   const [editItemForm, setEditItemForm] = useState({ nameSnapshot: "", articleSnapshot: "", quantity: "", costPrice: "" });
+
+  // Receipt dialog
+  const [showReceiptDialog, setShowReceiptDialog] = useState(false);
+  const [receiptWarehouseId, setReceiptWarehouseId] = useState("");
+
+  // Expense dialog
+  const [showExpenseDialog, setShowExpenseDialog] = useState(false);
+  const [expenseAccountId, setExpenseAccountId] = useState("");
+  const [expenseAmount, setExpenseAmount] = useState("");
+  const [expenseComment, setExpenseComment] = useState("");
 
   const products = productsData?.data ?? [];
   const filteredProducts = productSearch.length > 1
@@ -137,7 +153,58 @@ export default function SupplierOrderDetailPage() {
     } catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
   }
 
+  // ── Create receipt ──────────────────────────────────────────────
+  function openReceiptDialog() {
+    setReceiptWarehouseId((warehouses as any[])[0]?.id ? String((warehouses as any[])[0].id) : "");
+    setShowReceiptDialog(true);
+  }
+
+  async function handleCreateReceipt() {
+    if (!receiptWarehouseId) { toast({ title: "Выберите склад", variant: "destructive" }); return; }
+    try {
+      const receipt = await createReceiptMut.mutateAsync({
+        supplierId: order.supplierId,
+        warehouseId: parseInt(receiptWarehouseId),
+        comment: `На основании заказа поставщику #${order.number}`,
+        items: items.map((it: any) => ({
+          productId: it.productId || null,
+          nameSnapshot: it.nameSnapshot,
+          articleSnapshot: it.articleSnapshot || "",
+          quantity: it.quantity,
+          costPrice: it.costPrice,
+        })),
+      });
+      setShowReceiptDialog(false);
+      toast({ title: `Приход #${receipt.number} создан`, description: "Перейти к приходу для его проведения" });
+      navigate(`/warehouse/receipts/${receipt.id}`);
+    } catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
+  }
+
+  // ── Create expense payment ──────────────────────────────────────────────
+  function openExpenseDialog() {
+    setExpenseAmount(String(totalCost));
+    setExpenseComment(`Оплата по заказу поставщику #${order.number}${order.supplierName ? ` (${order.supplierName})` : ""}`);
+    setExpenseAccountId((financeAccounts as any[])[0]?.id ? String((financeAccounts as any[])[0].id) : "");
+    setShowExpenseDialog(true);
+  }
+
+  async function handleCreateExpense() {
+    if (!expenseAccountId) { toast({ title: "Выберите счёт", variant: "destructive" }); return; }
+    if (!expenseAmount || Number(expenseAmount) <= 0) { toast({ title: "Укажите сумму", variant: "destructive" }); return; }
+    try {
+      await createPaymentMut.mutateAsync({
+        type: "expense",
+        totalAmount: expenseAmount,
+        comment: expenseComment,
+        accountId: parseInt(expenseAccountId),
+      });
+      setShowExpenseDialog(false);
+      toast({ title: "Расход создан", description: `${Number(expenseAmount).toLocaleString("ru-RU")} ₽ списано со счёта` });
+    } catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
+  }
+
   return (
+    <>
     <div className="space-y-5 max-w-5xl">
       {/* Header */}
       <div className="flex items-center gap-4 flex-wrap">
@@ -155,6 +222,25 @@ export default function SupplierOrderDetailPage() {
           </p>
         </div>
         <div className="flex gap-2 flex-wrap">
+          {/* Receipt */}
+          <button
+            onClick={openReceiptDialog}
+            disabled={items.length === 0}
+            className="flex items-center gap-1.5 border border-border px-3 py-1.5 rounded-lg text-sm hover:bg-muted font-medium disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            title={items.length === 0 ? "Добавьте позиции в заказ" : "Создать приход товара"}
+          >
+            <FileText size={14} className="text-green-600" /> Приход товара
+          </button>
+          {/* Expense */}
+          <button
+            onClick={openExpenseDialog}
+            disabled={totalCost <= 0}
+            className="flex items-center gap-1.5 border border-border px-3 py-1.5 rounded-lg text-sm hover:bg-muted font-medium disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            title={totalCost <= 0 ? "Заказ на нулевую сумму" : "Создать расход денежных средств"}
+          >
+            <Wallet size={14} className="text-red-500" /> Расход ДС
+          </button>
+          {/* Status */}
           <div className="relative">
             <button onClick={() => setShowStatusMenu(!showStatusMenu)}
               className="flex items-center gap-1.5 border border-border px-3 py-1.5 rounded-lg text-sm hover:bg-muted font-medium">
@@ -410,6 +496,33 @@ export default function SupplierOrderDetailPage() {
             <div className="text-xs text-muted-foreground mt-1">{items.length} поз.</div>
           </div>
 
+          {/* Action cards */}
+          <div className="border border-border rounded-xl p-4 bg-card shadow-sm space-y-2">
+            <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Создать на основании</h3>
+            <button
+              onClick={openReceiptDialog}
+              disabled={items.length === 0}
+              className="w-full flex items-center gap-3 px-3 py-2.5 border border-border rounded-lg hover:bg-muted/50 transition-colors text-left disabled:opacity-40 disabled:cursor-not-allowed group"
+            >
+              <FileText size={16} className="text-green-600 shrink-0" />
+              <div>
+                <div className="text-sm font-medium">Приход товара</div>
+                <div className="text-xs text-muted-foreground">Создать складской приход на основании позиций заказа</div>
+              </div>
+            </button>
+            <button
+              onClick={openExpenseDialog}
+              disabled={totalCost <= 0}
+              className="w-full flex items-center gap-3 px-3 py-2.5 border border-border rounded-lg hover:bg-muted/50 transition-colors text-left disabled:opacity-40 disabled:cursor-not-allowed group"
+            >
+              <Wallet size={16} className="text-red-500 shrink-0" />
+              <div>
+                <div className="text-sm font-medium">Расход ДС</div>
+                <div className="text-xs text-muted-foreground">Зафиксировать оплату поставщику в финансах</div>
+              </div>
+            </button>
+          </div>
+
           {!canEdit && (
             <div className="border border-yellow-200 rounded-xl p-4 bg-yellow-50/50 dark:bg-yellow-950/20">
               <p className="text-xs text-yellow-700">
@@ -421,5 +534,129 @@ export default function SupplierOrderDetailPage() {
         </div>
       </div>
     </div>
+
+    {/* ── Receipt dialog ── */}
+    {showReceiptDialog && (
+      <div className="fixed inset-0 z-50 flex items-center justify-center">
+        <div className="absolute inset-0 bg-black/40" onClick={() => setShowReceiptDialog(false)} />
+        <div className="relative bg-background rounded-xl shadow-2xl w-full max-w-md mx-4 overflow-hidden">
+          <div className="flex items-center justify-between px-5 py-4 border-b border-border">
+            <div className="flex items-center gap-2">
+              <FileText size={16} className="text-green-600" />
+              <h2 className="text-base font-bold">Создать приход товара</h2>
+            </div>
+            <button onClick={() => setShowReceiptDialog(false)} className="text-muted-foreground hover:text-foreground">
+              <X size={18} />
+            </button>
+          </div>
+          <div className="p-5 space-y-4">
+            <div className="bg-muted/40 rounded-lg p-3 text-sm">
+              <p className="text-muted-foreground text-xs mb-1">Будет создан приход на основании</p>
+              <p className="font-medium">Заказ #{order.number} · {items.length} поз. · {fmt(totalCost)} ₽</p>
+              {order.supplierName && <p className="text-xs text-muted-foreground mt-0.5">{order.supplierName}</p>}
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1.5">Склад <span className="text-destructive">*</span></label>
+              <select
+                className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-primary/30"
+                value={receiptWarehouseId}
+                onChange={e => setReceiptWarehouseId(e.target.value)}
+              >
+                <option value="">— Выберите склад —</option>
+                {(warehouses as any[]).map((w: any) => (
+                  <option key={w.id} value={w.id}>{w.name}</option>
+                ))}
+              </select>
+            </div>
+            <div className="text-xs text-muted-foreground bg-blue-50 dark:bg-blue-950/30 rounded-lg p-3">
+              Приход будет создан в статусе <strong>«Черновик»</strong>. Для зачисления товаров на склад откройте приход и нажмите «Провести».
+            </div>
+          </div>
+          <div className="flex gap-3 px-5 py-4 border-t border-border bg-muted/20">
+            <button onClick={() => setShowReceiptDialog(false)}
+              className="flex-1 px-4 py-2 text-sm border border-border rounded-lg hover:bg-muted transition-colors">
+              Отмена
+            </button>
+            <button
+              onClick={handleCreateReceipt}
+              disabled={!receiptWarehouseId || createReceiptMut.isPending}
+              className="flex-1 px-4 py-2 text-sm bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 transition-colors font-medium"
+            >
+              {createReceiptMut.isPending ? "Создание..." : "Создать приход"}
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
+
+    {/* ── Expense dialog ── */}
+    {showExpenseDialog && (
+      <div className="fixed inset-0 z-50 flex items-center justify-center">
+        <div className="absolute inset-0 bg-black/40" onClick={() => setShowExpenseDialog(false)} />
+        <div className="relative bg-background rounded-xl shadow-2xl w-full max-w-md mx-4 overflow-hidden">
+          <div className="flex items-center justify-between px-5 py-4 border-b border-border">
+            <div className="flex items-center gap-2">
+              <Wallet size={16} className="text-red-500" />
+              <h2 className="text-base font-bold">Расход денежных средств</h2>
+            </div>
+            <button onClick={() => setShowExpenseDialog(false)} className="text-muted-foreground hover:text-foreground">
+              <X size={18} />
+            </button>
+          </div>
+          <div className="p-5 space-y-4">
+            <div className="bg-muted/40 rounded-lg p-3 text-sm">
+              <p className="text-muted-foreground text-xs mb-1">На основании заказа</p>
+              <p className="font-medium">#{order.number}{order.supplierName ? ` · ${order.supplierName}` : ""}</p>
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1.5">Счёт списания <span className="text-destructive">*</span></label>
+              <select
+                className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-primary/30"
+                value={expenseAccountId}
+                onChange={e => setExpenseAccountId(e.target.value)}
+              >
+                <option value="">— Выберите счёт —</option>
+                {(financeAccounts as any[]).map((a: any) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name} · {Number(a.balance).toLocaleString("ru-RU")} ₽
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1.5">Сумма, ₽ <span className="text-destructive">*</span></label>
+              <input
+                type="number" min="0" step="0.01"
+                className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-primary/30 font-mono"
+                value={expenseAmount}
+                onChange={e => setExpenseAmount(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1.5">Комментарий</label>
+              <input
+                className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-primary/30"
+                value={expenseComment}
+                onChange={e => setExpenseComment(e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="flex gap-3 px-5 py-4 border-t border-border bg-muted/20">
+            <button onClick={() => setShowExpenseDialog(false)}
+              className="flex-1 px-4 py-2 text-sm border border-border rounded-lg hover:bg-muted transition-colors">
+              Отмена
+            </button>
+            <button
+              onClick={handleCreateExpense}
+              disabled={!expenseAccountId || !expenseAmount || createPaymentMut.isPending}
+              className="flex-1 px-4 py-2 text-sm bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50 transition-colors font-medium"
+            >
+              {createPaymentMut.isPending ? "Создание..." : "Создать расход"}
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
+    </>
   );
 }

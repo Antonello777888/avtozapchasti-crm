@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
 import { financeAccountsTable, paymentsTable, paymentItemsTable, customerOrdersTable } from "@workspace/db/schema";
-import { eq, ilike, sql, and, desc, gte, lte, isNull } from "drizzle-orm";
+import { eq, ilike, sql, and, desc, gte, lte, isNull, inArray } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middlewares/auth.js";
 
 const router = Router();
@@ -77,6 +77,25 @@ router.get("/finance/summary", requireAuth, async (req, res) => {
     const profit = income - expense;
 
     res.json({ accounts, totalBalance, income, expense, profit, paymentCount: payments.length });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+// ── Create standalone payment (expense/income) ──────────────────────────────────────────────
+router.post("/finance/payments", requireAuth, async (req, res) => {
+  const user = (req as any).currentUser;
+  const { type = "expense", totalAmount, comment, accountId } = req.body;
+  try {
+    const [payment] = await db.insert(paymentsTable).values({
+      type, totalAmount: String(totalAmount), comment, createdBy: user.id,
+    }).returning();
+    if (accountId && totalAmount) {
+      await db.insert(paymentItemsTable).values({
+        paymentId: payment.id, accountId: Number(accountId), amount: String(totalAmount),
+      });
+      const delta = type === "income" ? Number(totalAmount) : -Number(totalAmount);
+      await db.execute(sql`UPDATE finance_accounts SET balance = balance + ${delta} WHERE id = ${Number(accountId)}`);
+    }
+    res.status(201).json(payment);
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 
