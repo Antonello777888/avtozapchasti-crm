@@ -4,11 +4,11 @@ import {
   ShoppingCart, BarChart3, Settings, ShieldCheck,
   Box, Wallet, ClipboardList, FileText, TrendingUp,
   Minus, BookOpen, Warehouse, Scale, Trash2, ClipboardX,
-  PanelLeftOpen, LogOut, ChevronDown,
+  PanelLeftOpen, LogOut, ChevronDown, MoreHorizontal,
 } from "lucide-react";
 import { useMe, useModules, useDeleteRequestsCount } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { useRef, useState, useEffect } from "react";
+import { useRef, useState, useEffect, useLayoutEffect, useCallback } from "react";
 
 interface TopNavProps {
   onExpand: () => void;
@@ -22,11 +22,17 @@ export function TopNav({ onExpand }: TopNavProps) {
   const { data: drCount } = useDeleteRequestsCount();
   const pendingCount: number = isAdmin ? (drCount?.count ?? 0) : 0;
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(99);
   const userMenuRef = useRef<HTMLDivElement>(null);
+  const moreRef = useRef<HTMLDivElement>(null);
+  const navRef = useRef<HTMLDivElement>(null);
+  const itemRefs = useRef<(HTMLAnchorElement | null)[]>([]);
 
   useEffect(() => {
     function handle(e: MouseEvent) {
       if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) setUserMenuOpen(false);
+      if (moreRef.current && !moreRef.current.contains(e.target as Node)) setMoreOpen(false);
     }
     document.addEventListener("mousedown", handle);
     return () => document.removeEventListener("mousedown", handle);
@@ -82,6 +88,42 @@ export function TopNav({ onExpand }: TopNavProps) {
     ] : []),
   ];
 
+  const recalculate = useCallback(() => {
+    const container = navRef.current;
+    if (!container) return;
+    const containerWidth = container.clientWidth;
+    const MORE_BTN_WIDTH = 56;
+    let used = 0;
+    let count = 0;
+    for (let i = 0; i < itemRefs.current.length; i++) {
+      const el = itemRefs.current[i];
+      if (!el) { count++; continue; }
+      const w = el.getBoundingClientRect().width + 4;
+      const remaining = containerWidth - used - w;
+      const needsMore = i < navItems.length - 1;
+      if (needsMore && remaining < MORE_BTN_WIDTH + 4) break;
+      used += w;
+      count++;
+    }
+    setVisibleCount(count);
+  }, [navItems.length]);
+
+  useLayoutEffect(() => {
+    const container = navRef.current;
+    if (!container) return;
+    const ro = new ResizeObserver(recalculate);
+    ro.observe(container);
+    recalculate();
+    return () => ro.disconnect();
+  }, [recalculate]);
+
+  const visibleItems = navItems.slice(0, visibleCount);
+  const hiddenItems = navItems.slice(visibleCount);
+  const hasHidden = hiddenItems.length > 0;
+  const hiddenHasActive = hiddenItems.some(item =>
+    location === item.href || (item.href !== "/" && location.startsWith(item.href))
+  );
+
   return (
     <header className="h-12 bg-sidebar text-sidebar-foreground border-b border-sidebar-border flex items-center gap-2 px-3 fixed top-0 left-0 right-0 z-40 shadow-sm">
       {/* Expand button */}
@@ -101,16 +143,19 @@ export function TopNav({ onExpand }: TopNavProps) {
         <span className="font-bold text-sm hidden sm:block">АвтоЗапчасти</span>
       </Link>
 
-      {/* Scrollable nav links */}
-      <nav className="flex-1 flex items-center gap-0.5 overflow-x-auto scrollbar-none min-w-0">
-        {navItems.map((item) => {
+      {/* Nav links — visible portion */}
+      <div ref={navRef} className="flex-1 flex items-center gap-0.5 min-w-0 overflow-hidden">
+        {navItems.map((item, i) => {
           const isActive = location === item.href || (item.href !== "/" && location.startsWith(item.href));
+          const hidden = i >= visibleCount;
           return (
             <Link
               key={item.href}
               href={item.href}
+              ref={(el) => { itemRefs.current[i] = el; }}
               className={cn(
                 "flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors shrink-0 relative",
+                hidden ? "invisible absolute pointer-events-none" : "",
                 isActive
                   ? "bg-primary text-primary-foreground"
                   : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
@@ -126,7 +171,54 @@ export function TopNav({ onExpand }: TopNavProps) {
             </Link>
           );
         })}
-      </nav>
+
+        {/* "More" dropdown */}
+        {hasHidden && (
+          <div ref={moreRef} className="relative shrink-0">
+            <button
+              onClick={() => setMoreOpen(p => !p)}
+              className={cn(
+                "flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors",
+                hiddenHasActive
+                  ? "bg-primary text-primary-foreground"
+                  : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+              )}
+            >
+              <MoreHorizontal size={14} />
+              <span>Ещё</span>
+              <ChevronDown size={11} className={cn("transition-transform", moreOpen && "rotate-180")} />
+            </button>
+            {moreOpen && (
+              <div className="absolute left-0 top-full mt-1 min-w-44 bg-background border border-border rounded-xl shadow-xl z-50 overflow-hidden py-1">
+                {hiddenItems.map((item) => {
+                  const isActive = location === item.href || (item.href !== "/" && location.startsWith(item.href));
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => setMoreOpen(false)}
+                      className={cn(
+                        "flex items-center gap-2.5 px-3 py-2 text-sm transition-colors relative",
+                        isActive
+                          ? "bg-primary/10 text-primary font-medium"
+                          : "text-foreground hover:bg-muted"
+                      )}
+                    >
+                      <item.icon size={15} className={isActive ? "text-primary" : "text-muted-foreground"} />
+                      <span>{item.label}</span>
+                      {item.badge !== undefined && (
+                        <span className="ml-auto text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500 text-white min-w-5 text-center">
+                          {item.badge}
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
 
       {/* User menu */}
       <div className="relative shrink-0" ref={userMenuRef}>
