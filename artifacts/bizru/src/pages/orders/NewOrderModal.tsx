@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
-import { X, Plus, Trash2, UserPlus, AlertCircle } from "lucide-react";
+import { X, Trash2, UserPlus, AlertCircle, Package } from "lucide-react";
 import { useCreateOrder, useClients, useProducts } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
 import CreateClientFullModal from "@/components/CreateClientFullModal";
+import CreateProductModal from "@/components/CreateProductModal";
 
 interface Props { open: boolean; onClose: () => void; }
 
@@ -22,6 +23,7 @@ export default function NewOrderModal({ open, onClose }: Props) {
   const [items, setItems] = useState<any[]>([]);
   const [productSearch, setProductSearch] = useState("");
   const [noClientError, setNoClientError] = useState(false);
+  const [showCreateProduct, setShowCreateProduct] = useState(false);
 
   const { data: clientsData } = useClients({ search: clientSearch, limit: 10 });
   const { data: productsData } = useProducts({ search: productSearch, limit: 10 });
@@ -62,8 +64,9 @@ export default function NewOrderModal({ open, onClose }: Props) {
     setProductSearch("");
   }
 
-  function addCustomItem() {
-    setItems(prev => [...prev, { productId: null, articleSnapshot: "", brandSnapshot: "", nameSnapshot: "", quantity: 1, retailPrice: 0, costPrice: 0 }]);
+  function handleProductCreated(product: any) {
+    addProductItem(product);
+    setShowCreateProduct(false);
   }
 
   function updateItem(idx: number, field: string, value: any) {
@@ -209,8 +212,11 @@ export default function NewOrderModal({ open, onClose }: Props) {
           <div>
             <div className="flex items-center justify-between mb-2">
               <label className="block text-sm font-medium">Товары</label>
-              <button onClick={addCustomItem} className="text-xs text-primary hover:underline flex items-center gap-1">
-                <Plus size={12} /> Добавить вручную
+              <button
+                onClick={() => setShowCreateProduct(true)}
+                className="text-xs text-primary hover:underline flex items-center gap-1 font-medium"
+              >
+                <Package size={12} /> Создать товар
               </button>
             </div>
 
@@ -321,6 +327,11 @@ export default function NewOrderModal({ open, onClose }: Props) {
       initialName={createClientInitialName}
       onClose={() => setShowClientCreate(false)}
       onCreated={handleClientCreated}
+    />
+    <CreateProductModal
+      open={showCreateProduct}
+      onClose={() => setShowCreateProduct(false)}
+      onCreated={handleProductCreated}
     />
     </>
   );
