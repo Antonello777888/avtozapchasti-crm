@@ -367,6 +367,13 @@ export function useDeleteTrashItem() {
   const qc = useQueryClient();
   return useMutation({ mutationFn: (id: number) => del<any>(`/trash/${id}`), onSuccess: () => qc.invalidateQueries({ queryKey: ["trash"] }) });
 }
+export function useRestoreTrashItem() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => post<any>(`/trash/${id}/restore`, {}),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["trash"] }),
+  });
+}
 
 // ── Reports ──────────────────────────────────────────────
 export function useDashboard(params?: Record<string, any>) {
