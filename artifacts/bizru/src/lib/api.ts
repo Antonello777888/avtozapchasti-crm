@@ -379,7 +379,17 @@ export function useRestoreTrashItem() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => post<any>(`/trash/${id}/restore`, {}),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["trash"] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["trash"] });
+      qc.invalidateQueries({ queryKey: ["orders"] });
+      qc.invalidateQueries({ queryKey: ["supplier-orders"] });
+      qc.invalidateQueries({ queryKey: ["clients"] });
+      qc.invalidateQueries({ queryKey: ["suppliers"] });
+      qc.invalidateQueries({ queryKey: ["products"] });
+      qc.invalidateQueries({ queryKey: ["receipts"] });
+      qc.invalidateQueries({ queryKey: ["stock"] });
+      qc.invalidateQueries({ queryKey: ["dashboard"] });
+    },
   });
 }
 
