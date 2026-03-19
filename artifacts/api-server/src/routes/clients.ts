@@ -16,10 +16,21 @@ router.get("/clients", requireAuth, async (req, res) => {
   try {
     const conds: any[] = [isNull(clientsTable.deletedAt)];
     if (type) conds.push(eq(clientsTable.type, type as any));
-    if (search) conds.push(or(
-      ilike(clientsTable.name, `%${search}%`),
-      ilike(clientsTable.comment, `%${search}%`),
-    ));
+    if (search) {
+      const digits = search.replace(/\D/g, "");
+      const orConds: any[] = [
+        ilike(clientsTable.name, `%${search}%`),
+        ilike(clientsTable.comment, `%${search}%`),
+      ];
+      if (digits.length >= 2) {
+        orConds.push(sql`EXISTS (
+          SELECT 1 FROM client_phones
+          WHERE client_phones.client_id = ${clientsTable.id}
+          AND REGEXP_REPLACE(client_phones.phone, '[^0-9]', '', 'g') LIKE ${'%' + digits + '%'}
+        )`);
+      }
+      conds.push(or(...orConds));
+    }
     const where = and(...conds);
     const [total] = await db.select({ count: sql<number>`count(*)` }).from(clientsTable).where(where);
     const clients = await db.select().from(clientsTable).where(where)
