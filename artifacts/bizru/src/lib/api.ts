@@ -250,6 +250,10 @@ export async function importProducts(file: File): Promise<{ created: number; ski
 export function useWarehouses() {
   return useQuery({ queryKey: ["warehouses"], queryFn: () => get<any[]>("/warehouses") });
 }
+export function useCreateWarehouse() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (data: any) => post<any>("/warehouses", data), onSuccess: () => qc.invalidateQueries({ queryKey: ["warehouses"] }) });
+}
 export function useUnits() {
   return useQuery({ queryKey: ["units"], queryFn: () => get<any[]>("/units") });
 }

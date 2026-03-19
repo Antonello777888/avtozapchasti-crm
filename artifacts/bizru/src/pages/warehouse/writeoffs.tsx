@@ -5,6 +5,7 @@ import { Plus, Trash2, Search, Package, Minus } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
 import { RequestDeleteModal } from "@/components/RequestDeleteModal";
+import { QuickCreateWarehouse } from "@/components/QuickCreate";
 
 function useWriteoffs(page: number) {
   return useQuery({ queryKey: ["writeoffs", page], queryFn: () => apiGet("/writeoffs", {page, limit:30}) });
@@ -153,11 +154,14 @@ export default function WriteoffsPage() {
             <div className="p-6 space-y-4">
               <div>
                 <label className="block text-sm font-medium mb-1">Склад *</label>
-                <select className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background"
-                  value={warehouseId} onChange={e => setWarehouseId(e.target.value)}>
-                  <option value="">Выберите склад</option>
-                  {(warehouseList as any[]).map((w: any) => <option key={w.id} value={w.id}>{w.name}</option>)}
-                </select>
+                <div className="flex gap-1.5 items-center">
+                  <select className="flex-1 border border-border rounded-lg px-3 py-2 text-sm bg-background"
+                    value={warehouseId} onChange={e => setWarehouseId(e.target.value)}>
+                    <option value="">Выберите склад</option>
+                    {(warehouseList as any[]).map((w: any) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                  </select>
+                  <QuickCreateWarehouse onCreated={w => setWarehouseId(String(w.id))} />
+                </div>
               </div>
               <div>
                 <label className="block text-sm font-medium mb-1">Причина списания</label>

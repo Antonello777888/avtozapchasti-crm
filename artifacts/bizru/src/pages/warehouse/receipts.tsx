@@ -4,6 +4,7 @@ import { Link } from "wouter";
 import { Plus, Send, Search, FileText, Trash2 } from "lucide-react";
 import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
 import { RequestDeleteModal } from "@/components/RequestDeleteModal";
+import { QuickCreateSupplier, QuickCreateWarehouse } from "@/components/QuickCreate";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
 import { useToast } from "@/hooks/use-toast";
@@ -157,16 +158,26 @@ export default function ReceiptsPage() {
             <div className="flex items-center justify-between p-6 border-b border-border"><h2 className="text-lg font-bold">Новый приход</h2></div>
             <div className="overflow-y-auto flex-1 p-6 space-y-4">
               <div className="grid grid-cols-2 gap-3">
-                <div><label className="block text-sm font-medium mb-1">Поставщик</label>
-                  <select className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background" value={form.supplierId} onChange={e => setForm(p => ({ ...p, supplierId: e.target.value }))}>
-                    <option value="">Без поставщика</option>
-                    {suppliers.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                  </select></div>
-                <div><label className="block text-sm font-medium mb-1">Склад</label>
-                  <select className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background" value={form.warehouseId} onChange={e => setForm(p => ({ ...p, warehouseId: e.target.value }))}>
-                    <option value="">Без склада</option>
-                    {(warehouses || []).map((w: any) => <option key={w.id} value={w.id}>{w.name}</option>)}
-                  </select></div>
+                <div>
+                  <label className="block text-sm font-medium mb-1">Поставщик</label>
+                  <div className="flex gap-1.5 items-center">
+                    <select className="flex-1 border border-border rounded-lg px-3 py-2 text-sm bg-background" value={form.supplierId} onChange={e => setForm(p => ({ ...p, supplierId: e.target.value }))}>
+                      <option value="">Без поставщика</option>
+                      {suppliers.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                    </select>
+                    <QuickCreateSupplier onCreated={s => setForm(p => ({ ...p, supplierId: String(s.id) }))} />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-1">Склад</label>
+                  <div className="flex gap-1.5 items-center">
+                    <select className="flex-1 border border-border rounded-lg px-3 py-2 text-sm bg-background" value={form.warehouseId} onChange={e => setForm(p => ({ ...p, warehouseId: e.target.value }))}>
+                      <option value="">Без склада</option>
+                      {(warehouses || []).map((w: any) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                    </select>
+                    <QuickCreateWarehouse onCreated={w => setForm(p => ({ ...p, warehouseId: String(w.id) }))} />
+                  </div>
+                </div>
               </div>
               <div><label className="block text-sm font-medium mb-1">Комментарий</label>
                 <input className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background" value={form.comment} onChange={e => setForm(p => ({ ...p, comment: e.target.value }))} /></div>

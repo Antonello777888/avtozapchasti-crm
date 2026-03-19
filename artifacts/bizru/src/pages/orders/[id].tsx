@@ -8,6 +8,7 @@ import {
   useDeletePayment, useDeleteRealization, useDeleteReturn, useDeleteOrderExtra,
 } from "@/lib/api";
 import { RequestDeleteModal } from "@/components/RequestDeleteModal";
+import { QuickCreateSupplier } from "@/components/QuickCreate";
 import {
   ArrowLeft, Plus, Trash2, CreditCard, Send, RotateCcw, Package,
   ChevronDown, AlertTriangle, FileText, TrendingUp, TrendingDown,
@@ -1114,11 +1115,14 @@ export default function OrderDetailPage() {
             <div className="space-y-4">
               <div>
                 <label className="block text-sm font-medium mb-1">Поставщик</label>
-                <select className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background"
-                  value={supplierOrderSupplierId} onChange={e => setSupplierOrderSupplierId(e.target.value)}>
-                  <option value="">Не выбран</option>
-                  {suppliers.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </select>
+                <div className="flex gap-1.5 items-center">
+                  <select className="flex-1 border border-border rounded-lg px-3 py-2 text-sm bg-background"
+                    value={supplierOrderSupplierId} onChange={e => setSupplierOrderSupplierId(e.target.value)}>
+                    <option value="">Не выбран</option>
+                    {suppliers.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  </select>
+                  <QuickCreateSupplier onCreated={s => setSupplierOrderSupplierId(String(s.id))} />
+                </div>
               </div>
               <div>
                 <label className="block text-sm font-medium mb-2">Позиции и закупочные цены</label>
