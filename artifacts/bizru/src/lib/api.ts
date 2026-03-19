@@ -63,11 +63,11 @@ export function useUpdateOrder() {
 }
 export function useAddOrderItem() {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: ({ orderId, data }: { orderId: number; data: any }) => post<any>(`/orders/${orderId}/items`, data), onSuccess: (_, { orderId }) => { qc.invalidateQueries({ queryKey: ["orders", orderId] }); qc.invalidateQueries({ queryKey: ["dashboard"] }); } });
+  return useMutation({ mutationFn: ({ orderId, data }: { orderId: number; data: any }) => post<any>(`/orders/${orderId}/items`, data), onSuccess: (_, { orderId }) => { qc.invalidateQueries({ queryKey: ["orders", orderId] }); qc.invalidateQueries({ queryKey: ["dashboard"] }); qc.invalidateQueries({ queryKey: ["products"] }); } });
 }
 export function useUpdateOrderItem() {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: ({ orderId, itemId, data }: { orderId: number; itemId: number; data: any }) => put<any>(`/orders/${orderId}/items/${itemId}`, data), onSuccess: (_, { orderId }) => { qc.invalidateQueries({ queryKey: ["orders", orderId] }); qc.invalidateQueries({ queryKey: ["dashboard"] }); } });
+  return useMutation({ mutationFn: ({ orderId, itemId, data }: { orderId: number; itemId: number; data: any }) => put<any>(`/orders/${orderId}/items/${itemId}`, data), onSuccess: (_, { orderId }) => { qc.invalidateQueries({ queryKey: ["orders", orderId] }); qc.invalidateQueries({ queryKey: ["dashboard"] }); qc.invalidateQueries({ queryKey: ["products"] }); } });
 }
 export function useDeleteOrderItem() {
   const qc = useQueryClient();
