@@ -278,6 +278,10 @@ export function usePostReceipt() {
   const qc = useQueryClient();
   return useMutation({ mutationFn: (id: number) => post<any>(`/receipts/${id}/post`), onSuccess: () => { qc.invalidateQueries({ queryKey: ["receipts"] }); qc.invalidateQueries({ queryKey: ["stock"] }); } });
 }
+export function useUpdateReceipt() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: ({ id, ...data }: any) => put<any>(`/receipts/${id}`, data), onSuccess: () => { qc.invalidateQueries({ queryKey: ["receipts"] }); qc.invalidateQueries({ queryKey: ["stock"] }); } });
+}
 export function useMovements(params?: Record<string, any>) {
   return useQuery({ queryKey: ["movements", params], queryFn: () => get<any>("/movements", params) });
 }

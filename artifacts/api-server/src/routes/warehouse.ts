@@ -491,6 +491,56 @@ router.delete("/stock/:id", requireAuth, requireRole("admin"), async (req, res) 
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 
+// ── Receipts helpers ──────────────────────────────────────────────
+async function applyReceiptStock(receiptId: number, userId: number) {
+  const [receipt] = await db.select().from(receiptsTable).where(eq(receiptsTable.id, receiptId));
+  if (!receipt) return;
+  const items = await db.select().from(receiptItemsTable).where(eq(receiptItemsTable.receiptId, receiptId));
+  for (const item of items) {
+    if (item.productId && receipt.warehouseId) {
+      const [level] = await db.select().from(stockLevelsTable)
+        .where(and(eq(stockLevelsTable.productId, item.productId), eq(stockLevelsTable.warehouseId, receipt.warehouseId)));
+      const before = Number(level?.quantity || 0);
+      const after = before + Number(item.quantity);
+      if (level) {
+        await db.update(stockLevelsTable).set({ quantity: String(after) })
+          .where(and(eq(stockLevelsTable.productId, item.productId), eq(stockLevelsTable.warehouseId, receipt.warehouseId)));
+      } else {
+        await db.insert(stockLevelsTable).values({ productId: item.productId, warehouseId: receipt.warehouseId, quantity: item.quantity, reserved: "0" });
+      }
+      await db.insert(stockMovementsTable).values({
+        productId: item.productId, warehouseId: receipt.warehouseId, type: "receipt",
+        quantity: item.quantity, quantityBefore: String(before), quantityAfter: String(after),
+        documentType: "receipt", documentId: receiptId,
+        notes: `Приход ${receipt.number}`, createdBy: userId,
+      });
+    }
+    if (item.productId || item.articleSnapshot) {
+      const conds: any[] = [
+        eq(customerOrderItemsTable.status, "pending"),
+        eq(customerOrderItemsTable.supplyStatus, "pending"),
+        notInArray(customerOrdersTable.status, ["cancelled", "return"]),
+        isNull(customerOrdersTable.deletedAt),
+      ];
+      if (item.productId) {
+        conds.push(eq(customerOrderItemsTable.productId, item.productId));
+      } else if (item.articleSnapshot) {
+        conds.push(eq(customerOrderItemsTable.articleSnapshot, item.articleSnapshot));
+      }
+      const matchingItems = await db.select({ id: customerOrderItemsTable.id })
+        .from(customerOrderItemsTable)
+        .innerJoin(customerOrdersTable, eq(customerOrderItemsTable.orderId, customerOrdersTable.id))
+        .where(and(...conds));
+      for (const mi of matchingItems) {
+        await db.update(customerOrderItemsTable)
+          .set({ costPrice: item.costPrice ? String(item.costPrice) : undefined, supplyStatus: "supplied", updatedAt: new Date() })
+          .where(eq(customerOrderItemsTable.id, mi.id));
+      }
+    }
+  }
+  await db.update(receiptsTable).set({ status: "posted", updatedAt: new Date() }).where(eq(receiptsTable.id, receiptId));
+}
+
 // ── Receipts ──────────────────────────────────────────────
 router.get("/receipts", requireAuth, async (req, res) => {
   const { page = "1", limit = "20" } = req.query as Record<string, string>;
@@ -534,6 +584,8 @@ router.post("/receipts", requireAuth, async (req, res) => {
       }));
       await db.insert(receiptItemsTable).values(resolvedItems);
     }
+    // Auto-post on create
+    await applyReceiptStock(receipt.id, user.id);
     res.status(201).json(await getReceiptFull(receipt.id));
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
@@ -553,66 +605,65 @@ router.post("/receipts/:id/post", requireAuth, async (req, res) => {
     const [receipt] = await db.select().from(receiptsTable).where(eq(receiptsTable.id, id));
     if (!receipt) return res.status(404).json({ error: "Not found" });
     if (receipt.status === "posted") return res.status(400).json({ error: "Already posted" });
-    const items = await db.select().from(receiptItemsTable).where(eq(receiptItemsTable.receiptId, id));
+    await applyReceiptStock(id, user.id);
+    res.json({ success: true });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
 
-    for (const item of items) {
-      // Update stock
-      if (item.productId && receipt.warehouseId) {
-        const [level] = await db.select().from(stockLevelsTable)
-          .where(and(eq(stockLevelsTable.productId, item.productId), eq(stockLevelsTable.warehouseId, receipt.warehouseId)));
-        const before = Number(level?.quantity || 0);
-        const after = before + Number(item.quantity);
-        if (level) {
-          await db.update(stockLevelsTable).set({ quantity: String(after) })
+router.put("/receipts/:id", requireAuth, async (req, res) => {
+  const id = parseInt(req.params.id);
+  const user = (req as any).currentUser;
+  const { supplierId, warehouseId, comment, items = [] } = req.body;
+  try {
+    const receipt = await getReceiptFull(id);
+    if (!receipt) return res.status(404).json({ error: "Приход не найден" });
+    if ((receipt as any).deletedAt) return res.status(400).json({ error: "Приход удалён" });
+
+    // Reverse stock for old posted items
+    if (receipt.status === "posted" && receipt.warehouseId) {
+      for (const item of receipt.items) {
+        if (item.productId && receipt.warehouseId) {
+          const [level] = await db.select().from(stockLevelsTable)
             .where(and(eq(stockLevelsTable.productId, item.productId), eq(stockLevelsTable.warehouseId, receipt.warehouseId)));
-        } else {
-          await db.insert(stockLevelsTable).values({ productId: item.productId, warehouseId: receipt.warehouseId, quantity: item.quantity, reserved: "0" });
-        }
-        await db.insert(stockMovementsTable).values({
-          productId: item.productId, warehouseId: receipt.warehouseId, type: "receipt",
-          quantity: item.quantity, quantityBefore: String(before), quantityAfter: String(after),
-          documentType: "receipt", documentId: id,
-          notes: `Приход ${receipt.number}`, createdBy: user.id,
-        });
-      }
-
-      // Auto-link: find pending customer order items matching this product or article
-      // and update their costPrice + supplyStatus → "supplied"
-      if (item.productId || item.articleSnapshot) {
-        const conds: any[] = [
-          eq(customerOrderItemsTable.status, "pending"),
-          eq(customerOrderItemsTable.supplyStatus, "pending"),
-          notInArray(customerOrdersTable.status, ["cancelled", "return"]),
-          isNull(customerOrdersTable.deletedAt),
-        ];
-        if (item.productId) {
-          conds.push(eq(customerOrderItemsTable.productId, item.productId));
-        } else if (item.articleSnapshot) {
-          conds.push(eq(customerOrderItemsTable.articleSnapshot, item.articleSnapshot));
-        }
-
-        const matchingItems = await db
-          .select({ id: customerOrderItemsTable.id })
-          .from(customerOrderItemsTable)
-          .innerJoin(customerOrdersTable, eq(customerOrderItemsTable.orderId, customerOrdersTable.id))
-          .where(and(...conds));
-
-        for (const mi of matchingItems) {
-          await db.update(customerOrderItemsTable)
-            .set({
-              costPrice: item.costPrice ? String(item.costPrice) : undefined,
-              supplyStatus: "supplied",
-              updatedAt: new Date(),
-            })
-            .where(eq(customerOrderItemsTable.id, mi.id));
+          if (level) {
+            const after = Math.max(0, Number(level.quantity) - Number(item.quantity));
+            await db.update(stockLevelsTable).set({ quantity: String(after) })
+              .where(and(eq(stockLevelsTable.productId, item.productId), eq(stockLevelsTable.warehouseId, receipt.warehouseId)));
+          }
         }
       }
+      await db.delete(stockMovementsTable)
+        .where(and(eq(stockMovementsTable.documentType, "receipt"), eq(stockMovementsTable.documentId, id)));
     }
 
+    const totalCost = items.reduce((s: number, i: any) => s + Number(i.costPrice) * Number(i.quantity), 0);
+    const targetWarehouseId = warehouseId !== undefined ? (warehouseId || null) : receipt.warehouseId;
+
     await db.update(receiptsTable)
-      .set({ status: "posted", updatedAt: new Date() })
+      .set({ supplierId: supplierId || null, warehouseId: targetWarehouseId, comment: comment || null, totalCost: String(totalCost), status: "draft", updatedAt: new Date() })
       .where(eq(receiptsTable.id, id));
-    res.json({ success: true });
+
+    await db.delete(receiptItemsTable).where(eq(receiptItemsTable.receiptId, id));
+
+    if (items.length > 0) {
+      const resolvedItems = await Promise.all(items.map(async (it: any) => {
+        const resolvedProductId = it.productId
+          ? it.productId
+          : await findOrCreateProduct(it.nameSnapshot || it.name, it.articleSnapshot || it.article, it.brandSnapshot, user?.id);
+        return {
+          receiptId: id, productId: resolvedProductId || null,
+          nameSnapshot: it.nameSnapshot || it.name,
+          articleSnapshot: it.articleSnapshot || it.article,
+          quantity: String(it.quantity),
+          costPrice: String(it.costPrice),
+          total: String(Number(it.costPrice) * Number(it.quantity)),
+        };
+      }));
+      await db.insert(receiptItemsTable).values(resolvedItems);
+    }
+
+    await applyReceiptStock(id, user.id);
+    res.json(await getReceiptFull(id));
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 
