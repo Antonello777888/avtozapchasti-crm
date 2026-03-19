@@ -258,6 +258,25 @@ router.post("/orders/:id/realize", requireAuth, async (req, res) => {
     const toRealize = itemIds?.length ? allItems.filter(i => itemIds.includes(i.id)) : allItems;
     if (toRealize.length === 0) return res.status(400).json({ error: "No items to realize" });
 
+    // Check stock availability before proceeding
+    if (warehouseId) {
+      const stockIssues: string[] = [];
+      for (const item of toRealize) {
+        if (item.productId) {
+          const [level] = await db.select().from(stockLevelsTable)
+            .where(and(eq(stockLevelsTable.productId, item.productId), eq(stockLevelsTable.warehouseId, warehouseId)));
+          const available = Number(level?.quantity ?? 0);
+          const needed = Number(item.quantity);
+          if (available < needed) {
+            stockIssues.push(`«${item.nameSnapshot}»: нужно ${needed}, на складе ${available}`);
+          }
+        }
+      }
+      if (stockIssues.length > 0) {
+        return res.status(400).json({ error: `Недостаточно товаров на складе:\n${stockIssues.join("\n")}` });
+      }
+    }
+
     const number = getNextNumber("РЕ");
     const totalRevenue = toRealize.reduce((s, i) => s + Number(i.retailPrice) * Number(i.quantity), 0);
     const totalCost = toRealize.reduce((s, i) => s + Number(i.costPrice || 0) * Number(i.quantity), 0);

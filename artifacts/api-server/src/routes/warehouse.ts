@@ -145,13 +145,16 @@ router.get("/products", requireAuth, async (req, res) => {
     const products = await db.select({
       product: productsTable,
       unitName: unitsTable.shortName,
+      totalStock: sql<number>`COALESCE((SELECT SUM(sl.quantity) FROM stock_levels sl WHERE sl.product_id = ${productsTable.id}), 0)`,
+      inOrders: sql<number>`COALESCE((SELECT SUM(coi.quantity) FROM customer_order_items coi JOIN customer_orders co ON co.id = coi.order_id WHERE coi.product_id = ${productsTable.id} AND coi.status = 'pending' AND co.status NOT IN ('completed','cancelled','issued') AND co.deleted_at IS NULL), 0)`,
+      markup: sql<number | null>`CASE WHEN ${productsTable.costPrice}::numeric > 0 THEN ROUND((${productsTable.retailPrice}::numeric - ${productsTable.costPrice}::numeric) / ${productsTable.costPrice}::numeric * 100, 1) ELSE NULL END`,
     }).from(productsTable)
       .leftJoin(unitsTable, eq(productsTable.unitId, unitsTable.id))
       .where(where)
       .orderBy(productsTable.name)
       .limit(limitNum).offset(offset);
     res.json({
-      data: products.map(r => ({ ...r.product, unitName: r.unitName })),
+      data: products.map(r => ({ ...r.product, unitName: r.unitName, totalStock: Number(r.totalStock), inOrders: Number(r.inOrders), markup: r.markup })),
       total: Number(total.count), page: pageNum, limit: limitNum,
     });
   } catch (e: any) { res.status(500).json({ error: e.message }); }

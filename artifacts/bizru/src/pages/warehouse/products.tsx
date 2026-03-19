@@ -189,13 +189,16 @@ export default function ProductsPage() {
               <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Ед.</th>
               <th className="text-right px-4 py-3 font-semibold text-muted-foreground">Цена прод.</th>
               <th className="text-right px-4 py-3 font-semibold text-muted-foreground">Себест.</th>
+              <th className="text-right px-4 py-3 font-semibold text-muted-foreground">На складе</th>
+              <th className="text-right px-4 py-3 font-semibold text-muted-foreground">В заказах</th>
+              <th className="text-right px-4 py-3 font-semibold text-muted-foreground">Наценка</th>
               <th className="w-24 px-4 py-3"></th>
             </tr>
           </thead>
           <tbody>
-            {isLoading && <tr><td colSpan={8} className="text-center py-12 text-muted-foreground">Загрузка...</td></tr>}
+            {isLoading && <tr><td colSpan={11} className="text-center py-12 text-muted-foreground">Загрузка...</td></tr>}
             {!isLoading && products.length === 0 && (
-              <tr><td colSpan={8} className="text-center py-16">
+              <tr><td colSpan={11} className="text-center py-16">
                 <Package size={40} className="mx-auto opacity-20 mb-3 text-muted-foreground" />
                 <p className="text-muted-foreground">Товаров нет</p>
               </td></tr>
@@ -218,6 +221,21 @@ export default function ProductsPage() {
                   <td className="px-4 py-3 text-muted-foreground">{p.unitName || "шт"}</td>
                   <td className="px-4 py-3 text-right font-mono">{p.retailPrice ? `${fmt(p.retailPrice)} ₽` : "—"}</td>
                   <td className="px-4 py-3 text-right font-mono text-muted-foreground">{p.costPrice ? `${fmt(p.costPrice)} ₽` : "—"}</td>
+                  <td className="px-4 py-3 text-right">
+                    {p.totalStock > 0
+                      ? <span className="font-mono text-green-600 font-medium">{Number(p.totalStock).toLocaleString("ru-RU", { maximumFractionDigits: 3 })}</span>
+                      : <span className="font-mono text-red-500">0</span>}
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    {p.inOrders > 0
+                      ? <span className="font-mono text-amber-600 font-medium">{Number(p.inOrders).toLocaleString("ru-RU", { maximumFractionDigits: 3 })}</span>
+                      : <span className="text-muted-foreground font-mono">—</span>}
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    {p.markup != null
+                      ? <span className={`font-mono font-medium ${Number(p.markup) >= 0 ? "text-emerald-600" : "text-red-500"}`}>{Number(p.markup).toLocaleString("ru-RU", { maximumFractionDigits: 1 })}%</span>
+                      : <span className="text-muted-foreground">—</span>}
+                  </td>
                   <td className="px-4 py-3">
                     <div className="flex gap-1.5 justify-end">
                       <button onClick={() => openEdit(p)} className="p-1.5 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-lg"><Edit2 size={14} /></button>
