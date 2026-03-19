@@ -445,6 +445,24 @@ router.get("/stock", requireAuth, async (req, res) => {
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 
+// ── Stock Delete ──────────────────────────────────────────────
+router.delete("/stock/:id", requireAuth, requireRole("admin"), async (req, res) => {
+  const id = parseInt(req.params.id);
+  try {
+    const [level] = await db.select().from(stockLevelsTable).where(eq(stockLevelsTable.id, id));
+    if (!level) return res.status(404).json({ error: "Запись не найдена" });
+    const qty = Number(level.quantity);
+    if (qty > 0) {
+      await db.insert(stockMovementsTable).values({
+        productId: level.productId!, warehouseId: level.warehouseId!, type: "writeoff",
+        quantity: String(-qty), reason: "Ручное удаление остатка", createdBy: (req as any).userId,
+      });
+    }
+    await db.delete(stockLevelsTable).where(eq(stockLevelsTable.id, id));
+    res.json({ ok: true });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
 // ── Receipts ──────────────────────────────────────────────
 router.get("/receipts", requireAuth, async (req, res) => {
   const { page = "1", limit = "20" } = req.query as Record<string, string>;

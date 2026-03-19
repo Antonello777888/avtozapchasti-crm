@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useSupplierOrders, useUpdateSupplierOrder, useSuppliers, useDeleteSupplierOrder, useMe } from "@/lib/api";
 import { Link, useLocation } from "wouter";
-import { ClipboardList, ChevronDown, Trash2 } from "lucide-react";
+import { ClipboardList, Trash2 } from "lucide-react";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
 import { useToast } from "@/hooks/use-toast";
@@ -103,19 +103,16 @@ export default function SupplierOrdersPage() {
                   <td className="px-4 py-3 text-right font-mono">{fmt(order.totalCost)} ₽</td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2 justify-end">
-                      <div className="relative group/status inline-block">
-                        <button className="flex items-center gap-1 text-xs border border-border px-2 py-1 rounded hover:bg-muted">
-                          Статус <ChevronDown size={12} />
-                        </button>
-                        <div className="absolute right-0 top-full mt-1 w-40 bg-background border border-border rounded-lg shadow-lg hidden group-hover/status:block z-10">
-                          {Object.entries(STATUS_LABELS).map(([k, v]) => (
-                            <button key={k} onClick={() => handleChangeStatus(order.id, k)}
-                              className="w-full text-left px-3 py-1.5 text-xs hover:bg-muted">
-                              {v.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
+                      <select
+                        value={order.status}
+                        onChange={e => handleChangeStatus(order.id, e.target.value)}
+                        className="text-xs border border-border px-2 py-1 rounded bg-background hover:bg-muted cursor-pointer"
+                        onClick={e => e.stopPropagation()}
+                      >
+                        {Object.entries(STATUS_LABELS).map(([k, v]) => (
+                          <option key={k} value={k}>{v.label}</option>
+                        ))}
+                      </select>
                       {isAdmin && (
                         <button onClick={() => setDeleteTarget({ id: order.id, name: `Заказ №${order.number}` })}
                           className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded transition-colors opacity-0 group-hover:opacity-100">
