@@ -51,7 +51,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
     return (
       <div className="min-h-screen bg-background flex flex-col">
         <TopNav onExpand={expandSidebar} />
-        <div className="flex-1 flex flex-col min-h-screen overflow-hidden pt-12">
+        <div className="flex-1 flex flex-col min-h-screen pt-12">
           <main className="flex-1 p-8 overflow-y-auto page-enter">
             {children}
           </main>
