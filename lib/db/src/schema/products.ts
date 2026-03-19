@@ -1,4 +1,5 @@
-import { pgTable, serial, text, numeric, integer, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, numeric, integer, timestamp, uniqueIndex, index } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { suppliersTable } from "./suppliers";
 import { warehousesTable, unitsTable } from "./core";
 import { usersTable } from "./users";
@@ -12,13 +13,19 @@ export const productsTable = pgTable("products", {
   barcode: text("barcode"),
   description: text("description"),
   comment: text("comment"),
+  retailPrice: numeric("retail_price", { precision: 12, scale: 2 }),
+  costPrice: numeric("cost_price", { precision: 12, scale: 2 }),
   minStock: numeric("min_stock", { precision: 12, scale: 3 }).default("0"),
   createdBy: integer("created_by").references(() => usersTable.id, { onDelete: "set null" }),
   importedAt: timestamp("imported_at"),
   deletedAt: timestamp("deleted_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
-});
+}, (table) => ({
+  articleUniqueIdx: uniqueIndex("products_article_unique_idx")
+    .on(table.article)
+    .where(sql`${table.article} IS NOT NULL AND ${table.deletedAt} IS NULL`),
+}));
 
 export const stockLevelsTable = pgTable("stock_levels", {
   id: serial("id").primaryKey(),

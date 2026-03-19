@@ -146,7 +146,7 @@ router.get("/products", requireAuth, async (req, res) => {
       product: productsTable,
       unitName: unitsTable.shortName,
       totalStock: sql<number>`COALESCE((SELECT SUM(sl.quantity) FROM stock_levels sl WHERE sl.product_id = ${productsTable.id}), 0)`,
-      inOrders: sql<number>`COALESCE((SELECT SUM(coi.quantity) FROM customer_order_items coi JOIN customer_orders co ON co.id = coi.order_id WHERE coi.product_id = ${productsTable.id} AND coi.status = 'pending' AND co.status NOT IN ('completed','cancelled','issued') AND co.deleted_at IS NULL), 0)`,
+      inOrders: sql<number>`COALESCE((SELECT SUM(coi.quantity) FROM customer_order_items coi JOIN customer_orders co ON co.id = coi.order_id WHERE coi.product_id = ${productsTable.id} AND coi.status = 'pending' AND co.status NOT IN ('issued','cancelled','return') AND co.deleted_at IS NULL), 0)`,
       markup: sql<number | null>`CASE WHEN ${productsTable.costPrice}::numeric > 0 THEN ROUND((${productsTable.retailPrice}::numeric - ${productsTable.costPrice}::numeric) / ${productsTable.costPrice}::numeric * 100, 1) ELSE NULL END`,
     }).from(productsTable)
       .leftJoin(unitsTable, eq(productsTable.unitId, unitsTable.id))
@@ -162,13 +162,20 @@ router.get("/products", requireAuth, async (req, res) => {
 
 router.post("/products", requireAuth, async (req, res) => {
   const user = (req as any).currentUser;
-  const { article, brand, name, unitId, description, retailPrice, costPrice, imageUrl, receiveToWarehouse, receiveWarehouseId, receiveQuantity, receiveCostPrice } = req.body;
+  const { article, brand, name, unitId, description, retailPrice, costPrice, receiveToWarehouse, receiveWarehouseId, receiveQuantity, receiveCostPrice } = req.body;
   try {
+    // Check for duplicate article before insert
+    const cleanArticle = article?.trim().toUpperCase() || null;
+    if (cleanArticle) {
+      const [existing] = await db.select({ id: productsTable.id }).from(productsTable)
+        .where(and(ilike(productsTable.article, cleanArticle), isNull(productsTable.deletedAt)));
+      if (existing) return res.status(409).json({ error: `Товар с артикулом «${cleanArticle}» уже существует` });
+    }
     const [product] = await db.insert(productsTable).values({
-      article, brand, name, unitId, description,
+      article: cleanArticle, brand, name, unitId, description,
       retailPrice: retailPrice ? String(retailPrice) : null,
       costPrice: costPrice ? String(costPrice) : null,
-      imageUrl, createdBy: user.id,
+      createdBy: user.id,
     }).returning();
 
     if (receiveToWarehouse && receiveWarehouseId && receiveQuantity > 0) {
@@ -376,10 +383,16 @@ router.get("/products/:id", requireAuth, async (req, res) => {
 
 router.put("/products/:id", requireAuth, async (req, res) => {
   const id = parseInt(req.params.id);
-  const { article, brand, name, unitId, description, retailPrice, costPrice, imageUrl } = req.body;
+  const { article, brand, name, unitId, description, retailPrice, costPrice } = req.body;
   try {
+    const cleanArticle = article?.trim().toUpperCase() || null;
+    if (cleanArticle) {
+      const [existing] = await db.select({ id: productsTable.id }).from(productsTable)
+        .where(and(ilike(productsTable.article, cleanArticle), isNull(productsTable.deletedAt), ne(productsTable.id, id)));
+      if (existing) return res.status(409).json({ error: `Товар с артикулом «${cleanArticle}» уже существует` });
+    }
     const [product] = await db.update(productsTable)
-      .set({ article, brand, name, unitId, description, retailPrice: retailPrice ? String(retailPrice) : null, costPrice: costPrice ? String(costPrice) : null, imageUrl, updatedAt: new Date() })
+      .set({ article: cleanArticle, brand, name, unitId, description, retailPrice: retailPrice ? String(retailPrice) : null, costPrice: costPrice ? String(costPrice) : null, updatedAt: new Date() })
       .where(eq(productsTable.id, id)).returning();
     res.json(product);
   } catch (e: any) { res.status(500).json({ error: e.message }); }

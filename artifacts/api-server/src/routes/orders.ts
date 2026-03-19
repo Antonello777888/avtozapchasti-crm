@@ -42,6 +42,8 @@ async function findOrCreateProduct(nameSnapshot: string, articleSnapshot?: strin
   // 3. Create new product
   const [created] = await db.insert(productsTable).values({
     name, article, brand: brandSnapshot?.trim() || null,
+    retailPrice: retailPrice ? String(retailPrice) : null,
+    costPrice: costPrice ? String(costPrice) : null,
     createdBy: createdBy || null,
   }).returning({ id: productsTable.id });
   return created.id;
