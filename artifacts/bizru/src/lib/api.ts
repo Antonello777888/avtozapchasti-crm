@@ -321,7 +321,13 @@ export function useCreatePayment() {
 }
 export function useTransfer() {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: (data: any) => post<any>("/finance/transfer", data), onSuccess: () => qc.invalidateQueries({ queryKey: ["finance-accounts"] }) });
+  return useMutation({ mutationFn: (data: any) => post<any>("/finance/transfer", data), onSuccess: () => { qc.invalidateQueries({ queryKey: ["finance-accounts"] }); qc.invalidateQueries({ queryKey: ["finance-payments"] }); } });
+}
+export function useFinanceAccount(id: number) {
+  return useQuery({ queryKey: ["finance-accounts", id], queryFn: () => get<any>(`/finance/accounts/${id}`), enabled: !!id });
+}
+export function useAccountTransactions(accountId: number, params?: Record<string, any>) {
+  return useQuery({ queryKey: ["finance-payments", { accountId, ...params }], queryFn: () => get<any>("/finance/payments", { accountId, limit: 100, ...params }), enabled: !!accountId });
 }
 
 // ── Supplier orders ──────────────────────────────────────────────

@@ -1,6 +1,9 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { financeAccountsTable, paymentsTable, paymentItemsTable, customerOrdersTable } from "@workspace/db/schema";
+import {
+  financeAccountsTable, paymentsTable, paymentItemsTable,
+  customerOrdersTable, usersTable,
+} from "@workspace/db/schema";
 import { eq, ilike, sql, and, desc, gte, lte, isNull, inArray } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middlewares/auth.js";
 
@@ -12,6 +15,15 @@ router.get("/finance/accounts", requireAuth, async (_req, res) => {
     const accounts = await db.select().from(financeAccountsTable)
       .where(eq(financeAccountsTable.isActive, true));
     res.json(accounts);
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+router.get("/finance/accounts/:id", requireAuth, async (req, res) => {
+  const id = parseInt(req.params.id);
+  try {
+    const [account] = await db.select().from(financeAccountsTable).where(eq(financeAccountsTable.id, id));
+    if (!account) return res.status(404).json({ error: "Счёт не найден" });
+    res.json(account);
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 
@@ -46,15 +58,28 @@ router.get("/finance/payments", requireAuth, async (req, res) => {
     if (type) conds.push(eq(paymentsTable.type, type as any));
     if (dateFrom) conds.push(gte(paymentsTable.createdAt, new Date(dateFrom)));
     if (dateTo) conds.push(lte(paymentsTable.createdAt, new Date(dateTo)));
+    if (accountId) {
+      const paymentIds = await db.select({ paymentId: paymentItemsTable.paymentId })
+        .from(paymentItemsTable)
+        .where(eq(paymentItemsTable.accountId, parseInt(accountId)));
+      const ids = paymentIds.map(p => p.paymentId);
+      if (ids.length === 0) return res.json({ data: [], total: 0, page: pageNum, limit: limitNum });
+      conds.push(inArray(paymentsTable.id, ids));
+    }
     const where = and(...conds);
 
     const [total] = await db.select({ count: sql<number>`count(*)` }).from(paymentsTable).where(where);
-    const rows = await db.select({ payment: paymentsTable, orderNumber: customerOrdersTable.number })
+    const rows = await db.select({
+      payment: paymentsTable,
+      orderNumber: customerOrdersTable.number,
+      createdByName: usersTable.name,
+    })
       .from(paymentsTable)
       .leftJoin(customerOrdersTable, eq(paymentsTable.orderId, customerOrdersTable.id))
+      .leftJoin(usersTable, eq(paymentsTable.createdBy, usersTable.id))
       .where(where)
       .orderBy(desc(paymentsTable.createdAt)).limit(limitNum).offset(offset);
-    const payments = rows.map(r => ({ ...r.payment, orderNumber: r.orderNumber }));
+    const payments = rows.map(r => ({ ...r.payment, orderNumber: r.orderNumber, createdByName: r.createdByName }));
     res.json({ data: payments, total: Number(total.count), page: pageNum, limit: limitNum });
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
@@ -84,6 +109,7 @@ router.get("/finance/summary", requireAuth, async (req, res) => {
 router.post("/finance/payments", requireAuth, async (req, res) => {
   const user = (req as any).currentUser;
   const { type = "expense", totalAmount, comment, accountId } = req.body;
+  if (!comment?.trim()) return res.status(400).json({ error: "Причина обязательна" });
   try {
     const [payment] = await db.insert(paymentsTable).values({
       type, totalAmount: String(totalAmount), comment, createdBy: user.id,
@@ -105,7 +131,7 @@ router.post("/finance/transfer", requireAuth, requireRole("admin"), async (req, 
   const { fromAccountId, toAccountId, amount, comment } = req.body;
   try {
     const [payment] = await db.insert(paymentsTable).values({
-      type: "transfer", totalAmount: String(amount), comment: `Перевод: ${comment || ""}`, createdBy: user.id,
+      type: "transfer" as any, totalAmount: String(amount), comment: `Перевод: ${comment || ""}`, createdBy: user.id,
     }).returning();
     await db.execute(sql`UPDATE finance_accounts SET balance = balance - ${Number(amount)} WHERE id = ${fromAccountId}`);
     await db.execute(sql`UPDATE finance_accounts SET balance = balance + ${Number(amount)} WHERE id = ${toAccountId}`);
