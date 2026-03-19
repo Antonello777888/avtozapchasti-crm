@@ -339,7 +339,7 @@ export function useDeleteSupplierOrderItem() {
 
 export function useDeleteSupplierOrder() {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: ({ id }: { id: number; cascade?: boolean }) => del<any>(`/supplier-orders/${id}`), onSuccess: () => { qc.invalidateQueries({ queryKey: ["supplier-orders"] }); qc.invalidateQueries({ queryKey: ["dashboard"] }); } });
+  return useMutation({ mutationFn: ({ id }: { id: number; cascade?: boolean }) => del<any>(`/supplier-orders/${id}`), onSuccess: () => { qc.invalidateQueries({ queryKey: ["supplier-orders"] }); qc.invalidateQueries({ queryKey: ["orders"] }); qc.invalidateQueries({ queryKey: ["dashboard"] }); } });
 }
 export function useDeleteReceipt() {
   const qc = useQueryClient();
