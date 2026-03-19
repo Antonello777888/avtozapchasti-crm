@@ -34,7 +34,7 @@ const STATUS_LABELS: Record<string, { label: string; color: string }> = {
 const SUPPLY_STATUS: Record<string, { label: string; color: string }> = {
   pending: { label: "Ожидает", color: "text-yellow-600" },
   partial: { label: "Частично", color: "text-orange-600" },
-  supplied: { label: "Обеспечен", color: "text-green-600" },
+  supplied: { label: "На складе", color: "text-green-600" },
 };
 
 const ITEM_STATUS: Record<string, { label: string; color: string }> = {
@@ -552,7 +552,7 @@ export default function OrderDetailPage() {
                     <th className="text-right px-3 py-3 font-semibold text-muted-foreground w-28">Закуп. цена</th>
                     <th className="text-right px-3 py-3 font-semibold text-muted-foreground w-16">Марж.</th>
                     <th className="text-right px-3 py-3 font-semibold text-muted-foreground w-24">Сумма</th>
-                    <th className="text-center px-2 py-3 font-semibold text-muted-foreground w-20">Обесп.</th>
+                    <th className="text-center px-2 py-3 font-semibold text-muted-foreground w-20">Состояние</th>
                     <th className="text-center px-2 py-3 font-semibold text-muted-foreground w-20">Статус</th>
                     <th className="w-16 px-2 py-3"></th>
                   </tr>
