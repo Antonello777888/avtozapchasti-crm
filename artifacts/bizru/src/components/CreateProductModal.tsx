@@ -34,12 +34,15 @@ export default function CreateProductModal({ open, initialName = "", initialArti
     costPrice: "",
   });
 
+  const defaultUnit = (units as any[])?.find((u: any) => u.isDefault) ?? (units as any[])?.[0];
+
   useEffect(() => {
     if (open) {
-      setForm(f => ({ ...f, name: initialName, article: initialArticle, brand: "", unitId: String(units?.[0]?.id || ""), description: "", retailPrice: "", costPrice: "" }));
+      const defUnit = (units as any[])?.find((u: any) => u.isDefault) ?? (units as any[])?.[0];
+      setForm(f => ({ ...f, name: initialName, article: initialArticle, brand: "", unitId: String(defUnit?.id || ""), description: "", retailPrice: "", costPrice: "" }));
       setReceiveWh({ enabled: false, warehouseId: String(warehouses[0]?.id || ""), quantity: "", costPrice: "" });
     }
-  }, [open]);
+  }, [open, units]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

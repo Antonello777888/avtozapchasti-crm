@@ -35,6 +35,7 @@ export const unitsTable = pgTable("units", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
   shortName: text("short_name").notNull(),
+  isDefault: boolean("is_default").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

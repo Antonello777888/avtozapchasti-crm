@@ -93,18 +93,30 @@ router.get("/units", requireAuth, async (_req, res) => {
 });
 
 router.post("/units", requireAuth, async (req, res) => {
-  const { name, shortName } = req.body;
+  const { name, shortName, isDefault } = req.body;
   if (!name?.trim() || !shortName?.trim()) return res.status(400).json({ error: "Название и сокращение обязательны" });
   try {
-    const [u] = await db.insert(unitsTable).values({ name, shortName }).returning();
+    if (isDefault) await db.update(unitsTable).set({ isDefault: false });
+    const [u] = await db.insert(unitsTable).values({ name, shortName, isDefault: !!isDefault }).returning();
     res.status(201).json(u);
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 
 router.put("/units/:id", requireAuth, async (req, res) => {
-  const { name, shortName } = req.body;
+  const id = parseInt(req.params.id);
+  const { name, shortName, isDefault } = req.body;
   try {
-    const [u] = await db.update(unitsTable).set({ name, shortName }).where(eq(unitsTable.id, parseInt(req.params.id))).returning();
+    if (isDefault) await db.update(unitsTable).set({ isDefault: false });
+    const [u] = await db.update(unitsTable).set({ name, shortName, ...(isDefault !== undefined ? { isDefault: !!isDefault } : {}) }).where(eq(unitsTable.id, id)).returning();
+    res.json(u);
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+router.post("/units/:id/set-default", requireAuth, async (req, res) => {
+  const id = parseInt(req.params.id);
+  try {
+    await db.update(unitsTable).set({ isDefault: false });
+    const [u] = await db.update(unitsTable).set({ isDefault: true }).where(eq(unitsTable.id, id)).returning();
     res.json(u);
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });

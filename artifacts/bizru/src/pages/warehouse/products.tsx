@@ -49,7 +49,8 @@ export default function ProductsPage() {
   function clearSelection() { setSelected(new Set()); }
 
   function openCreate() {
-    setForm({ article: "", brand: "", name: "", unitId: (units?.[0]?.id || ""), description: "", retailPrice: "", costPrice: "" });
+    const defUnit = (units as any[])?.find((u: any) => u.isDefault) ?? (units as any[])?.[0];
+    setForm({ article: "", brand: "", name: "", unitId: String(defUnit?.id || ""), description: "", retailPrice: "", costPrice: "" });
     setReceiveWh({ enabled: false, warehouseId: String(warehouses[0]?.id || ""), quantity: "", costPrice: "" });
     setModal("create");
   }
