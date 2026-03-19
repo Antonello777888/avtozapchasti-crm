@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { supplierOrdersTable, supplierOrderItemsTable, suppliersTable, productsTable, trashItemsTable } from "@workspace/db/schema";
+import { supplierOrdersTable, supplierOrderItemsTable, suppliersTable, productsTable, trashItemsTable, customerOrderItemsTable } from "@workspace/db/schema";
 import { eq, ilike, sql, and, isNull, desc, or } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middlewares/auth.js";
 
@@ -54,10 +54,17 @@ router.post("/supplier-orders", requireAuth, async (req, res) => {
         supplierOrderId: order.id, productId: it.productId || null,
         nameSnapshot: it.nameSnapshot || it.name,
         articleSnapshot: it.articleSnapshot || it.article,
-        quantity: String(it.quantity), costPrice: String(it.costPrice),
-        total: String(Number(it.costPrice) * Number(it.quantity)),
+        quantity: String(it.quantity), costPrice: String(it.costPrice || 0),
+        total: String(Number(it.costPrice || 0) * Number(it.quantity)),
         orderItemId: it.orderItemId || null,
       })));
+      for (const it of items) {
+        if (it.orderItemId && it.costPrice != null && Number(it.costPrice) > 0) {
+          await db.update(customerOrderItemsTable)
+            .set({ costPrice: String(it.costPrice), updatedAt: new Date() })
+            .where(eq(customerOrderItemsTable.id, it.orderItemId));
+        }
+      }
     }
     res.status(201).json(await getOrderFull(order.id));
   } catch (e: any) { res.status(500).json({ error: e.message }); }
@@ -99,7 +106,7 @@ router.get("/supplier-orders/:id/linked-documents", requireAuth, async (req, res
     const items = await db.select({
       id: supplierOrderItemsTable.id, nameSnapshot: supplierOrderItemsTable.nameSnapshot,
       articleSnapshot: supplierOrderItemsTable.articleSnapshot, quantity: supplierOrderItemsTable.quantity,
-      total: supplierOrderItemsTable.total,
+      costPrice: supplierOrderItemsTable.costPrice, total: supplierOrderItemsTable.total,
     }).from(supplierOrderItemsTable).where(eq(supplierOrderItemsTable.supplierOrderId, id));
     res.json({ items });
   } catch (e: any) { res.status(500).json({ error: e.message }); }

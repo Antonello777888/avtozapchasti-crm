@@ -17,13 +17,25 @@ async function findOrCreateProduct(nameSnapshot: string, articleSnapshot?: strin
   const article = articleSnapshot?.trim().toUpperCase() || null;
   const name = nameSnapshot.trim();
   if (article) {
-    const [existing] = await db.select({ id: productsTable.id }).from(productsTable)
+    const [active] = await db.select({ id: productsTable.id }).from(productsTable)
       .where(and(ilike(productsTable.article, article), isNull(productsTable.deletedAt)));
-    if (existing) return existing.id;
+    if (active) return active.id;
+    const [deleted] = await db.select({ id: productsTable.id }).from(productsTable)
+      .where(ilike(productsTable.article, article));
+    if (deleted) {
+      await db.update(productsTable).set({ deletedAt: null, updatedAt: new Date() }).where(eq(productsTable.id, deleted.id));
+      return deleted.id;
+    }
   }
   const [byName] = await db.select({ id: productsTable.id }).from(productsTable)
     .where(and(ilike(productsTable.name, name), isNull(productsTable.deletedAt)));
   if (byName) return byName.id;
+  const [byNameDeleted] = await db.select({ id: productsTable.id }).from(productsTable)
+    .where(ilike(productsTable.name, name));
+  if (byNameDeleted) {
+    await db.update(productsTable).set({ deletedAt: null, updatedAt: new Date() }).where(eq(productsTable.id, byNameDeleted.id));
+    return byNameDeleted.id;
+  }
   const [created] = await db.insert(productsTable).values({
     name, article, brand: brandSnapshot?.trim() || null,
     createdBy: createdBy || null,

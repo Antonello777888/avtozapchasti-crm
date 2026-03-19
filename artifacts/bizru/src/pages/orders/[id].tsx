@@ -118,6 +118,7 @@ export default function OrderDetailPage() {
   const [supplierOrderSupplierId, setSupplierOrderSupplierId] = useState("");
   const [supplierOrderComment, setSupplierOrderComment] = useState("");
   const [supplierOrderItems, setSupplierOrderItems] = useState<number[]>([]);
+  const [supplierOrderCostPrices, setSupplierOrderCostPrices] = useState<Record<number, string>>({});
 
   const [newItem, setNewItem] = useState({
     nameSnapshot: "", articleSnapshot: "", brandSnapshot: "",
@@ -278,9 +279,10 @@ export default function OrderDetailPage() {
   }
 
   async function handleCreateSupplierOrder() {
+    const pendingItems = (order.items || []).filter((i: any) => i.status === "pending");
     const soItems = supplierOrderItems.length > 0
-      ? (order.items || []).filter((i: any) => supplierOrderItems.includes(i.id))
-      : order.items || [];
+      ? pendingItems.filter((i: any) => supplierOrderItems.includes(i.id))
+      : pendingItems;
     try {
       await createSupplierOrderMut.mutateAsync({
         supplierId: supplierOrderSupplierId ? parseInt(supplierOrderSupplierId) : undefined,
@@ -292,7 +294,7 @@ export default function OrderDetailPage() {
           nameSnapshot: i.nameSnapshot,
           articleSnapshot: i.articleSnapshot,
           quantity: i.quantity,
-          costPrice: i.costPrice,
+          costPrice: supplierOrderCostPrices[i.id] ?? i.costPrice ?? "0",
         })),
       });
       refetch();
@@ -395,7 +397,14 @@ export default function OrderDetailPage() {
             className="flex items-center gap-1.5 border border-border px-3 py-1.5 rounded-lg text-sm hover:bg-muted font-medium">
             <ArrowDownCircle size={14} /> Расход/доход
           </button>
-          <button onClick={() => setShowSupplierOrderModal(true)}
+          <button onClick={() => {
+              const prices: Record<number, string> = {};
+              (order.items || []).filter((i: any) => i.status === "pending").forEach((i: any) => {
+                prices[i.id] = i.costPrice || "";
+              });
+              setSupplierOrderCostPrices(prices);
+              setShowSupplierOrderModal(true);
+            }}
             className="flex items-center gap-1.5 border border-border px-3 py-1.5 rounded-lg text-sm hover:bg-muted font-medium">
             <ShoppingBag size={14} /> Заказ поставщику
           </button>
@@ -1097,12 +1106,12 @@ export default function OrderDetailPage() {
       {showSupplierOrderModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center">
           <div className="absolute inset-0 bg-black/50" onClick={() => setShowSupplierOrderModal(false)} />
-          <div className="relative bg-background rounded-xl shadow-2xl w-full max-w-md p-6">
+          <div className="relative bg-background rounded-xl shadow-2xl w-full max-w-lg p-6">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-lg font-bold">Создать заказ поставщику</h2>
               <button onClick={() => setShowSupplierOrderModal(false)}><X size={18} className="text-muted-foreground" /></button>
             </div>
-            <div className="space-y-3">
+            <div className="space-y-4">
               <div>
                 <label className="block text-sm font-medium mb-1">Поставщик</label>
                 <select className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background"
@@ -1112,18 +1121,43 @@ export default function OrderDetailPage() {
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-medium mb-2">Позиции (пусто = все)</label>
-                <div className="space-y-1 max-h-40 overflow-y-auto border border-border rounded-lg p-2">
-                  {(order.items || []).filter((i: any) => i.status === "pending").map((item: any) => (
-                    <label key={item.id} className="flex items-center gap-2 p-1.5 hover:bg-muted rounded cursor-pointer text-sm">
-                      <input type="checkbox" checked={supplierOrderItems.includes(item.id)}
-                        onChange={e => setSupplierOrderItems(prev => e.target.checked ? [...prev, item.id] : prev.filter(i => i !== item.id))} />
-                      <span className="flex-1">{item.nameSnapshot}</span>
-                      {item.articleSnapshot && <span className="font-mono text-xs text-muted-foreground">{item.articleSnapshot}</span>}
-                      <span className="font-mono text-xs">{item.quantity} шт.</span>
-                    </label>
-                  ))}
+                <label className="block text-sm font-medium mb-2">Позиции и закупочные цены</label>
+                <div className="border border-border rounded-lg overflow-hidden">
+                  <div className="grid grid-cols-[auto_1fr_auto_auto] gap-0 text-xs text-muted-foreground bg-muted/50 px-2 py-1.5 border-b border-border">
+                    <span className="w-5" />
+                    <span>Товар</span>
+                    <span className="text-right pr-2">Кол-во</span>
+                    <span className="w-28 text-right">Закуп. цена</span>
+                  </div>
+                  <div className="divide-y divide-border max-h-52 overflow-y-auto">
+                    {(order.items || []).filter((i: any) => i.status === "pending").map((item: any) => {
+                      const isChecked = supplierOrderItems.includes(item.id);
+                      const isAllSelected = supplierOrderItems.length === 0;
+                      const active = isAllSelected || isChecked;
+                      return (
+                        <div key={item.id} className={`grid grid-cols-[auto_1fr_auto_auto] items-center gap-2 px-2 py-2 ${active ? "" : "opacity-50"}`}>
+                          <input type="checkbox" className="w-4 h-4" checked={isChecked}
+                            onChange={e => setSupplierOrderItems(prev => e.target.checked ? [...prev, item.id] : prev.filter(i => i !== item.id))} />
+                          <div className="min-w-0">
+                            <div className="text-sm font-medium truncate">{item.nameSnapshot}</div>
+                            {item.articleSnapshot && <div className="font-mono text-xs text-muted-foreground">{item.articleSnapshot}</div>}
+                          </div>
+                          <span className="font-mono text-sm text-muted-foreground pr-2 whitespace-nowrap">{item.quantity} шт.</span>
+                          <div className="w-28 flex items-center gap-1">
+                            <input
+                              type="number" min="0" step="0.01"
+                              className="w-full border border-border rounded px-2 py-1 text-sm bg-background font-mono text-right"
+                              placeholder="0.00"
+                              value={supplierOrderCostPrices[item.id] ?? ""}
+                              onChange={e => setSupplierOrderCostPrices(prev => ({ ...prev, [item.id]: e.target.value }))}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
+                <p className="text-xs text-muted-foreground mt-1">Оставьте все флажки снятыми — будут включены все позиции</p>
               </div>
               <div>
                 <label className="block text-sm font-medium mb-1">Комментарий</label>
