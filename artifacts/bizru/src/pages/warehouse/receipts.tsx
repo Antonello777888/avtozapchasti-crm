@@ -5,7 +5,7 @@ import {
 } from "@/lib/api";
 import { Link } from "wouter";
 import { Plus, FileText, Trash2, Search, X, Pencil, AlertCircle } from "lucide-react";
-import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
+import { ReceiptDeleteModal } from "@/components/ReceiptDeleteModal";
 import { QuickCreateSupplier, QuickCreateWarehouse } from "@/components/QuickCreate";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
@@ -389,7 +389,9 @@ export default function ReceiptsPage() {
 
   const [createModal, setCreateModal] = useState(false);
   const [editId, setEditId] = useState<number | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
+  const [deleteReceiptId, setDeleteReceiptId] = useState<number | null>(null);
+
+  const { data: deleteReceiptData } = useReceipt(deleteReceiptId ?? 0);
 
   const receiptsRaw = data?.data ?? [];
   const suppliers = suppliersData?.data ?? [];
@@ -408,13 +410,16 @@ export default function ReceiptsPage() {
     }
   });
 
-  async function handleConfirmDelete(_cascade: boolean) {
-    if (!deleteTarget) return;
+  async function handleConfirmDelete(removeStockItemIds: number[]) {
+    if (!deleteReceiptId) return;
     try {
-      await deleteMut.mutateAsync({ id: deleteTarget.id });
+      await deleteMut.mutateAsync({ id: deleteReceiptId, removeStockItemIds });
       refetch();
-      toast({ title: "Приход удалён и перемещён в корзину" });
-      setDeleteTarget(null);
+      const msg = removeStockItemIds.length > 0
+        ? `Приход удалён, ${removeStockItemIds.length} тов. сняты с остатков`
+        : "Приход удалён и перемещён в корзину";
+      toast({ title: msg });
+      setDeleteReceiptId(null);
     } catch (e: any) {
       toast({ title: "Ошибка", description: e.message, variant: "destructive" });
     }
@@ -494,8 +499,9 @@ export default function ReceiptsPage() {
                         <Pencil size={14} />
                       </button>
                       {isAdmin && (
-                        <button onClick={() => setDeleteTarget({ id: r.id, name: `Приход №${r.number}` })}
-                          className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded transition-colors">
+                        <button onClick={() => setDeleteReceiptId(r.id)}
+                          className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded transition-colors"
+                          title="Удалить приход">
                           <Trash2 size={14} />
                         </button>
                       )}
@@ -531,16 +537,29 @@ export default function ReceiptsPage() {
         />
       )}
 
-      {deleteTarget && isAdmin && (
-        <DeleteConfirmModal
-          entityType="receipt"
-          entityId={deleteTarget.id}
-          entityName={deleteTarget.name}
-          isDeleting={deleteMut.isPending}
-          onClose={() => setDeleteTarget(null)}
-          onDelete={handleConfirmDelete}
-        />
-      )}
+      {deleteReceiptId !== null && isAdmin && (() => {
+        const r = (data?.data ?? []).find((x: any) => x.id === deleteReceiptId);
+        const items = (deleteReceiptData as any)?.items ?? [];
+        return (
+          <ReceiptDeleteModal
+            receiptId={deleteReceiptId}
+            receiptNumber={r?.number ?? deleteReceiptId}
+            receiptStatus={(deleteReceiptData as any)?.status ?? r?.status ?? ""}
+            warehouseName={(deleteReceiptData as any)?.warehouseName ?? r?.warehouseName}
+            items={items.map((i: any) => ({
+              id: i.id,
+              productId: i.productId,
+              productName: i.productName || i.nameSnapshot || "—",
+              productArticle: i.productArticle || i.articleSnapshot || "",
+              quantity: i.quantity,
+              costPrice: i.costPrice,
+            }))}
+            isDeleting={deleteMut.isPending}
+            onClose={() => setDeleteReceiptId(null)}
+            onDelete={handleConfirmDelete}
+          />
+        );
+      })()}
     </div>
   );
 }

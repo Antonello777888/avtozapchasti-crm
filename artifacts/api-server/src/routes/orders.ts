@@ -617,8 +617,28 @@ router.get("/orders/:id/linked-documents", requireAuth, async (req, res) => {
 // ── Delete order ──────────────────────────────────────────────
 router.delete("/orders/:id", requireAuth, requireRole("admin"), async (req, res) => {
   const id = parseInt(req.params.id);
-  const cascade = req.query.cascade === "true";
   const user = (req as any).currentUser;
+  // Support both legacy ?cascade=true and new selective body
+  const legacyCascade = req.query.cascade === "true";
+  const {
+    selectedGroups,
+  }: {
+    selectedGroups?: {
+      realizations?: boolean;
+      returns?: boolean;
+      payments?: boolean;
+      supplierOrders?: boolean;
+      extras?: boolean;
+    };
+  } = req.body || {};
+
+  // Resolve which groups to delete
+  const delRealizations = legacyCascade || !!(selectedGroups?.realizations);
+  const delReturns      = legacyCascade || !!(selectedGroups?.returns);
+  const delPayments     = legacyCascade || !!(selectedGroups?.payments);
+  const delSuppliers    = legacyCascade || !!(selectedGroups?.supplierOrders);
+  const delExtras       = legacyCascade || !!(selectedGroups?.extras);
+
   try {
     // ── Save snapshot to trash ──
     const [orderSnap] = await db.select().from(customerOrdersTable).where(eq(customerOrdersTable.id, id));
@@ -636,8 +656,8 @@ router.delete("/orders/:id", requireAuth, requireRole("admin"), async (req, res)
       });
     }
 
-    if (cascade) {
-      // ── 1. Realizations: restore stock → delete items → delete movements → delete realizations
+    // ── 1. Realizations: restore stock → delete items → delete movements → delete realizations
+    if (delRealizations) {
       const realizations = await db.select().from(realizationsTable).where(eq(realizationsTable.orderId, id));
       for (const real of realizations) {
         const realItems = await db.select().from(realizationItemsTable)
@@ -657,8 +677,10 @@ router.delete("/orders/:id", requireAuth, requireRole("admin"), async (req, res)
         );
       }
       await db.delete(realizationsTable).where(eq(realizationsTable.orderId, id));
+    }
 
-      // ── 2. Returns: remove stock that was returned → delete items → delete movements → delete returns
+    // ── 2. Returns: remove stock that was returned → delete items → delete movements → delete returns
+    if (delReturns) {
       const returns = await db.select().from(returnsTable).where(eq(returnsTable.orderId, id));
       for (const ret of returns) {
         if (ret.returnToStock && ret.warehouseId) {
@@ -679,8 +701,10 @@ router.delete("/orders/:id", requireAuth, requireRole("admin"), async (req, res)
         );
       }
       await db.delete(returnsTable).where(eq(returnsTable.orderId, id));
+    }
 
-      // ── 3. Payments: reverse account balances → delete items → delete payments
+    // ── 3. Payments: reverse account balances → delete items → delete payments
+    if (delPayments) {
       const payments = await db.select().from(paymentsTable).where(eq(paymentsTable.orderId, id));
       for (const payment of payments) {
         const payItems = await db.select().from(paymentItemsTable)
@@ -692,16 +716,20 @@ router.delete("/orders/:id", requireAuth, requireRole("admin"), async (req, res)
         await db.delete(paymentItemsTable).where(eq(paymentItemsTable.paymentId, payment.id));
       }
       await db.delete(paymentsTable).where(eq(paymentsTable.orderId, id));
+    }
 
-      // ── 4. Supplier orders + items
+    // ── 4. Supplier orders + items
+    if (delSuppliers) {
       const suppOrders = await db.select().from(supplierOrdersTable)
         .where(eq(supplierOrdersTable.customerOrderId, id));
       for (const so of suppOrders) {
         await db.delete(supplierOrderItemsTable).where(eq(supplierOrderItemsTable.supplierOrderId, so.id));
       }
       await db.delete(supplierOrdersTable).where(eq(supplierOrdersTable.customerOrderId, id));
+    }
 
-      // ── 5. Extras
+    // ── 5. Extras
+    if (delExtras) {
       await db.delete(orderExtrasTable).where(eq(orderExtrasTable.orderId, id));
     }
 

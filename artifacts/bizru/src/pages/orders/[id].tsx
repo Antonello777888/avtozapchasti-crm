@@ -84,7 +84,13 @@ export default function OrderDetailPage() {
   const deleteReturnMut = useDeleteReturn();
   const deleteExtraMut = useDeleteOrderExtra();
   const [showDeleteModal, setShowDeleteModal] = useState(false);
-  const [deleteCascade, setDeleteCascade] = useState(false);
+  const [delGroups, setDelGroups] = useState({
+    realizations: true,
+    returns: true,
+    payments: true,
+    supplierOrders: true,
+    extras: true,
+  });
   const [showRequestDelete, setShowRequestDelete] = useState(false);
 
   const [showAddItem, setShowAddItem] = useState(false);
@@ -1191,137 +1197,129 @@ export default function OrderDetailPage() {
       )}
 
       {/* ── Delete Order Modal ─────────────────────────────────────── */}
-      {showDeleteModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center">
-          <div className="absolute inset-0 bg-black/60" onClick={() => setShowDeleteModal(false)} />
-          <div className="relative bg-background rounded-xl shadow-2xl w-full max-w-lg mx-4">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-border">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-full bg-red-100 flex items-center justify-center">
-                  <Trash2 size={16} className="text-red-600" />
+      {showDeleteModal && (() => {
+        const docs = {
+          realizations: order.realizations ?? [],
+          returns: order.returns ?? [],
+          payments: order.payments ?? [],
+          supplierOrders: order.supplierOrders ?? [],
+          extras: order.extras ?? [],
+        };
+        type DocKey = keyof typeof docs;
+        const docConfig: { key: DocKey; label: string; sub: string; icon: any; color: string; badgeColor: string }[] = [
+          { key: "realizations", label: "Реализации", sub: "Складские движения будут отменены, товары вернутся на остатки", icon: Send, color: "text-blue-600", badgeColor: "text-blue-600" },
+          { key: "returns", label: "Возвраты", sub: "Ранее возвращённые на склад товары будут списаны обратно", icon: RotateCcw, color: "text-orange-500", badgeColor: "text-orange-500" },
+          { key: "payments", label: "Платежи", sub: "Суммы будут вычтены из баланса касс/счетов", icon: CreditCard, color: "text-green-600", badgeColor: "text-green-600" },
+          { key: "supplierOrders", label: "Заказы поставщику", sub: "Связанные заказы поставщикам будут удалены", icon: Package, color: "text-purple-600", badgeColor: "text-purple-600" },
+          { key: "extras", label: "Доп. доходы / расходы", sub: "Записи дополнительных операций будут удалены", icon: ArrowDownCircle, color: "text-yellow-600", badgeColor: "text-yellow-600" },
+        ];
+        const visibleDocs = docConfig.filter(d => docs[d.key].length > 0);
+        const hasAny = visibleDocs.length > 0;
+        const selectedCount = Object.values(delGroups).filter(Boolean).length;
+        const allGroupsSelected = visibleDocs.every(d => delGroups[d.key]);
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center">
+            <div className="absolute inset-0 bg-black/60" onClick={() => setShowDeleteModal(false)} />
+            <div className="relative bg-background rounded-xl shadow-2xl w-full max-w-lg mx-4 max-h-[90vh] flex flex-col">
+              <div className="flex items-center justify-between px-6 py-4 border-b border-border shrink-0">
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-full bg-red-100 flex items-center justify-center">
+                    <Trash2 size={16} className="text-red-600" />
+                  </div>
+                  <div>
+                    <h2 className="font-bold text-base">Удаление заказа</h2>
+                    <p className="text-xs text-muted-foreground font-mono">#{order.number}</p>
+                  </div>
                 </div>
-                <div>
-                  <h2 className="font-bold text-base">Удаление заказа</h2>
-                  <p className="text-xs text-muted-foreground font-mono">#{order.number}</p>
+                <button onClick={() => setShowDeleteModal(false)}><X size={18} className="text-muted-foreground" /></button>
+              </div>
+
+              <div className="px-6 py-5 space-y-4 overflow-y-auto flex-1">
+                <div className="flex items-start gap-3 bg-red-50 border border-red-200 rounded-xl px-4 py-3 dark:bg-red-950/30 dark:border-red-800">
+                  <AlertTriangle size={16} className="text-red-600 shrink-0 mt-0.5" />
+                  <p className="text-sm text-red-700 dark:text-red-400">
+                    Заказ будет перемещён в корзину. Отметьте связанные документы, которые нужно удалить вместе с ним.
+                  </p>
                 </div>
-              </div>
-              <button onClick={() => setShowDeleteModal(false)}><X size={18} className="text-muted-foreground" /></button>
-            </div>
-            <div className="px-6 py-5 space-y-5">
-              <div className="flex items-start gap-3 bg-red-50 border border-red-200 rounded-xl px-4 py-3 dark:bg-red-950/30 dark:border-red-800">
-                <AlertTriangle size={16} className="text-red-600 shrink-0 mt-0.5" />
-                <p className="text-sm text-red-700 dark:text-red-400">Это действие необратимо. Удалённые данные невозможно восстановить.</p>
-              </div>
-              {/* Linked docs summary from already loaded order */}
-              {(() => {
-                const docs = {
-                  payments: order.payments ?? [],
-                  extras: order.extras ?? [],
-                  realizations: order.realizations ?? [],
-                  returns: order.returns ?? [],
-                  supplierOrders: order.supplierOrders ?? [],
-                };
-                const hasAny = docs.payments.length + docs.extras.length + docs.realizations.length + docs.returns.length + docs.supplierOrders.length > 0;
-                return (
-                  <>
-                    {hasAny ? (
-                      <div>
-                        <p className="text-sm font-semibold mb-3">Связанные документы этого заказа:</p>
-                        <div className="space-y-1.5 border border-border rounded-xl overflow-hidden">
-                          {docs.payments.length > 0 && (
-                            <div className="flex items-center gap-3 px-4 py-2.5 bg-muted/30">
-                              <CreditCard size={14} className="text-green-600 shrink-0" />
-                              <span className="text-sm flex-1">Платежи</span>
-                              <span className="text-sm font-semibold text-green-600">{docs.payments.length} шт.</span>
-                            </div>
-                          )}
-                          {docs.extras.length > 0 && (
-                            <div className="flex items-center gap-3 px-4 py-2.5 bg-muted/30 border-t border-border">
-                              <ArrowDownCircle size={14} className="text-orange-500 shrink-0" />
-                              <span className="text-sm flex-1">Доп. доходы / расходы</span>
-                              <span className="text-sm font-semibold text-orange-500">{docs.extras.length} шт.</span>
-                            </div>
-                          )}
-                          {docs.realizations.length > 0 && (
-                            <div className="flex items-center gap-3 px-4 py-2.5 bg-muted/30 border-t border-border">
-                              <Send size={14} className="text-blue-600 shrink-0" />
-                              <span className="text-sm flex-1">Реализации (движения склада будут отменены)</span>
-                              <span className="text-sm font-semibold text-blue-600">{docs.realizations.length} шт.</span>
-                            </div>
-                          )}
-                          {docs.returns.length > 0 && (
-                            <div className="flex items-center gap-3 px-4 py-2.5 bg-muted/30 border-t border-border">
-                              <RotateCcw size={14} className="text-red-500 shrink-0" />
-                              <span className="text-sm flex-1">Возвраты</span>
-                              <span className="text-sm font-semibold text-red-500">{docs.returns.length} шт.</span>
-                            </div>
-                          )}
-                          {docs.supplierOrders.length > 0 && (
-                            <div className="flex items-center gap-3 px-4 py-2.5 bg-muted/30 border-t border-border">
-                              <Package size={14} className="text-orange-600 shrink-0" />
-                              <span className="text-sm flex-1">Заказы поставщику</span>
-                              <span className="text-sm font-semibold text-orange-600">{docs.supplierOrders.length} шт.</span>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-2 text-sm text-muted-foreground bg-muted/30 rounded-xl px-4 py-3">
-                        <FileText size={14} />
-                        У этого заказа нет связанных документов
-                      </div>
-                    )}
-                    <div className="space-y-2">
-                      <p className="text-sm font-semibold">Что удалить?</p>
-                      <label className="flex items-start gap-3 p-3 border border-border rounded-xl cursor-pointer hover:bg-muted/30 transition-colors">
-                        <input type="radio" name="del-cascade" checked={!deleteCascade}
-                          onChange={() => setDeleteCascade(false)} className="mt-0.5" />
-                        <div>
-                          <div className="text-sm font-medium">Только заказ и его позиции</div>
-                          <div className="text-xs text-muted-foreground mt-0.5">Связанные документы останутся в системе</div>
-                        </div>
-                      </label>
-                      <label className={`flex items-start gap-3 p-3 border rounded-xl cursor-pointer transition-colors ${!hasAny ? "opacity-40 pointer-events-none border-border" : "border-red-200 hover:bg-red-50/50 dark:border-red-800 dark:hover:bg-red-950/20"}`}>
-                        <input type="radio" name="del-cascade" checked={deleteCascade}
-                          onChange={() => setDeleteCascade(true)} className="mt-0.5" disabled={!hasAny} />
-                        <div>
-                          <div className="text-sm font-medium text-red-700 dark:text-red-400">Заказ и все связанные документы</div>
-                          <div className="text-xs text-muted-foreground mt-0.5">
-                            {hasAny ? "Все платежи, реализации, возвраты и заказы поставщику будут удалены. Складские движения будут отменены." : "Нет связанных документов"}
-                          </div>
-                        </div>
-                      </label>
+
+                {hasAny ? (
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <p className="text-sm font-semibold">Связанные документы</p>
+                      <button
+                        className="text-xs text-primary hover:underline"
+                        onClick={() => {
+                          const newVal = !allGroupsSelected;
+                          setDelGroups({ realizations: newVal, returns: newVal, payments: newVal, supplierOrders: newVal, extras: newVal });
+                        }}
+                      >
+                        {allGroupsSelected ? "Снять все" : "Выбрать все"}
+                      </button>
                     </div>
-                  </>
-                );
-              })()}
-            </div>
-            <div className="flex gap-3 px-6 py-4 border-t border-border justify-end">
-              <button onClick={() => setShowDeleteModal(false)}
-                className="px-4 py-2 text-sm border border-border rounded-lg hover:bg-muted font-medium">
-                Отмена
-              </button>
-              <button
-                onClick={async () => {
-                  try {
-                    await deleteOrderMut.mutateAsync({ id: order.id, cascade: deleteCascade });
-                    setShowDeleteModal(false);
-                    toast({ title: `Заказ #${order.number} удалён` });
-                    navigate("/orders");
-                  } catch (e: any) {
-                    toast({ title: "Ошибка удаления", description: e.message, variant: "destructive" });
-                  }
-                }}
-                disabled={deleteOrderMut.isPending}
-                className="px-4 py-2 text-sm bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50 font-medium flex items-center gap-2"
-              >
-                <Trash2 size={14} />
-                {deleteOrderMut.isPending ? "Удаление..." : deleteCascade ? "Удалить заказ и документы" : "Удалить заказ"}
-              </button>
+                    <div className="border border-border rounded-xl overflow-hidden divide-y divide-border">
+                      {visibleDocs.map(({ key, label, sub, icon: Icon, color, badgeColor }) => (
+                        <label key={key} className="flex items-start gap-3 px-4 py-3 cursor-pointer hover:bg-muted/30 transition-colors select-none">
+                          <input
+                            type="checkbox"
+                            checked={delGroups[key]}
+                            onChange={e => setDelGroups(prev => ({ ...prev, [key]: e.target.checked }))}
+                            className="mt-0.5 shrink-0"
+                          />
+                          <Icon size={15} className={`${color} shrink-0 mt-0.5`} />
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="text-sm font-medium">{label}</span>
+                              <span className={`text-xs font-semibold ${badgeColor}`}>{docs[key].length} шт.</span>
+                            </div>
+                            <div className="text-xs text-muted-foreground mt-0.5">{sub}</div>
+                          </div>
+                        </label>
+                      ))}
+                    </div>
+                    {selectedCount === 0 && (
+                      <p className="text-xs text-muted-foreground mt-2">Ни один документ не выбран — будет удалён только заказ и его позиции.</p>
+                    )}
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground bg-muted/30 rounded-xl px-4 py-3">
+                    <FileText size={14} />
+                    У этого заказа нет связанных документов
+                  </div>
+                )}
+              </div>
+
+              <div className="flex gap-3 px-6 py-4 border-t border-border justify-end shrink-0">
+                <button onClick={() => setShowDeleteModal(false)}
+                  className="px-4 py-2 text-sm border border-border rounded-lg hover:bg-muted font-medium">
+                  Отмена
+                </button>
+                <button
+                  onClick={async () => {
+                    try {
+                      await deleteOrderMut.mutateAsync({ id: order.id, selectedGroups: delGroups });
+                      setShowDeleteModal(false);
+                      toast({ title: `Заказ #${order.number} удалён` });
+                      navigate("/orders");
+                    } catch (e: any) {
+                      toast({ title: "Ошибка удаления", description: e.message, variant: "destructive" });
+                    }
+                  }}
+                  disabled={deleteOrderMut.isPending}
+                  className="px-4 py-2 text-sm bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50 font-medium flex items-center gap-2"
+                >
+                  <Trash2 size={14} />
+                  {deleteOrderMut.isPending
+                    ? "Удаление..."
+                    : hasAny && selectedCount > 0
+                      ? `Удалить заказ и ${selectedCount} группу доп.`
+                      : "Удалить заказ"}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
       {showRequestDelete && order && (
         <RequestDeleteModal
           entityType="order"

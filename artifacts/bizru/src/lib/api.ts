@@ -36,8 +36,11 @@ async function put<T>(path: string, body?: any): Promise<T> {
   return apiFetch<T>(apiUrl(path), { method: "PUT", body: body ? JSON.stringify(body) : undefined });
 }
 
-async function del<T>(path: string): Promise<T> {
-  return apiFetch<T>(apiUrl(path), { method: "DELETE" });
+async function del<T>(path: string, body?: any): Promise<T> {
+  return apiFetch<T>(apiUrl(path), {
+    method: "DELETE",
+    body: body ? JSON.stringify(body) : undefined,
+  });
 }
 
 // ── Exported helpers for use in standalone pages ──────────────────────────────
@@ -92,8 +95,16 @@ export function useReturnOrder() {
 export function useDeleteOrder() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, cascade }: { id: number; cascade: boolean }) =>
-      apiFetch<any>(`${BASE}/orders/${id}?cascade=${cascade}`, { method: "DELETE" }),
+    mutationFn: ({ id, selectedGroups }: {
+      id: number;
+      selectedGroups?: {
+        realizations?: boolean;
+        returns?: boolean;
+        payments?: boolean;
+        supplierOrders?: boolean;
+        extras?: boolean;
+      };
+    }) => del<any>(`/orders/${id}`, { selectedGroups }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["orders"] });
       qc.invalidateQueries({ queryKey: ["stock"] });
@@ -371,7 +382,15 @@ export function useDeleteSupplierOrder() {
 }
 export function useDeleteReceipt() {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: ({ id }: { id: number; cascade?: boolean }) => del<any>(`/receipts/${id}`), onSuccess: () => { qc.invalidateQueries({ queryKey: ["receipts"] }); qc.invalidateQueries({ queryKey: ["dashboard"] }); } });
+  return useMutation({
+    mutationFn: ({ id, removeStockItemIds = [] }: { id: number; removeStockItemIds?: number[] }) =>
+      del<any>(`/receipts/${id}`, { removeStockItemIds }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["receipts"] });
+      qc.invalidateQueries({ queryKey: ["stock"] });
+      qc.invalidateQueries({ queryKey: ["dashboard"] });
+    },
+  });
 }
 export function useDeleteWriteoff() {
   const qc = useQueryClient();

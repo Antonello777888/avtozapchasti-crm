@@ -803,6 +803,8 @@ router.get("/receipts/:id/linked-documents", requireAuth, async (req, res) => {
 // ── Delete receipt ──────────────────────────────────────────────
 router.delete("/receipts/:id", requireAuth, requireRole("admin"), async (req, res) => {
   const user = (req as any).currentUser;
+  // removeStockItemIds: array of receiptItem IDs whose stock should be reversed
+  const { removeStockItemIds = [] }: { removeStockItemIds: number[] } = req.body || {};
   try {
     const id = parseInt(req.params.id);
     const receipt = await getReceiptFull(id);
@@ -816,6 +818,28 @@ router.delete("/receipts/:id", requireAuth, requireRole("admin"), async (req, re
         deletedBy: user?.id,
         expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
       });
+
+      // Reverse stock for selected items
+      if (removeStockItemIds.length > 0 && receipt.status === "posted" && receipt.warehouseId) {
+        const itemsToReverse = (receipt.items || []).filter((i: any) => removeStockItemIds.includes(i.id));
+        for (const item of itemsToReverse) {
+          if (item.productId) {
+            await db.execute(sql`
+              UPDATE stock_levels
+              SET quantity = GREATEST(0, quantity - ${Number(item.quantity)})
+              WHERE product_id = ${item.productId} AND warehouse_id = ${receipt.warehouseId}
+            `);
+            // Remove the corresponding stock movement
+            await db.delete(stockMovementsTable).where(
+              and(
+                eq(stockMovementsTable.documentType, "receipt"),
+                eq(stockMovementsTable.documentId, id),
+                eq(stockMovementsTable.productId, item.productId)
+              )
+            );
+          }
+        }
+      }
     }
     await db.update(receiptsTable).set({ deletedAt: new Date() }).where(eq(receiptsTable.id, id));
     res.json({ success: true });
