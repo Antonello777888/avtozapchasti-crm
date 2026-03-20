@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiGet, apiPost, apiPut, apiDel } from "@/lib/api";
-import { Plus, Edit2, Warehouse, X, Save, ChevronLeft, Trash2 } from "lucide-react";
+import { useSetDefaultWarehouse } from "@/lib/api";
+import { Plus, Edit2, Warehouse, X, Save, ChevronLeft, Trash2, Star } from "lucide-react";
 import { Link } from "wouter";
 import { useToast } from "@/hooks/use-toast";
 
 function useWarehouses() {
-  return useQuery({ queryKey: ["warehouses-all"], queryFn: () => apiGet("/warehouses", {all:"1"}) });
+  return useQuery({ queryKey: ["warehouses-all"], queryFn: () => apiGet("/warehouses", { all: "1" }) });
 }
 function useOrgs() {
   return useQuery({ queryKey: ["organizations"], queryFn: () => apiGet("/organizations") });
@@ -35,6 +36,7 @@ export default function WarehousesPage() {
   const { data: orgs = [] } = useOrgs();
   const save = useSaveWarehouse();
   const del = useDeleteWarehouse();
+  const setDefault = useSetDefaultWarehouse();
   const { toast } = useToast();
   const [selected, setSelected] = useState<any>(null);
   const [form, setForm] = useState<any>(empty());
@@ -44,7 +46,7 @@ export default function WarehousesPage() {
   function openEdit(w: any) { setSelected(w); setForm({ name: w.name, address: w.address || "", organizationId: w.organizationId || "" }); setOpen(true); }
 
   async function handleSave() {
-    if (!form.name?.trim()) toast({ title: "Название обязательно", variant: "destructive" }); return;
+    if (!form.name?.trim()) { toast({ title: "Название обязательно", variant: "destructive" }); return; }
     try {
       await save.mutateAsync(selected ? { ...form, id: selected.id } : form);
       toast({ title: selected ? "Склад обновлён" : "Склад добавлен" });
@@ -56,6 +58,13 @@ export default function WarehousesPage() {
     if (!confirm("Деактивировать склад?")) return;
     try { await del.mutateAsync(id); toast({ title: "Склад деактивирован" }); }
     catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
+  }
+
+  async function handleSetDefault(id: number) {
+    try {
+      await setDefault.mutateAsync(id);
+      toast({ title: "Склад по умолчанию установлен" });
+    } catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
   }
 
   const inp = "w-full border border-border rounded-lg px-3 py-2 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-primary/30";
@@ -73,6 +82,13 @@ export default function WarehousesPage() {
         </button>
       </div>
 
+      {(warehouses as any[]).length > 1 && (
+        <div className="bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-xl p-4 text-sm text-blue-700 dark:text-blue-300 flex items-start gap-2">
+          <Star size={15} className="flex-shrink-0 mt-0.5" />
+          <span>Выберите склад по умолчанию — он будет автоматически подставляться при создании новых приходов.</span>
+        </div>
+      )}
+
       {isLoading ? (
         <div className="text-center py-16 text-muted-foreground">Загрузка...</div>
       ) : (warehouses as any[]).length === 0 ? (
@@ -83,23 +99,40 @@ export default function WarehousesPage() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {(warehouses as any[]).map((w: any) => (
-            <div key={w.id} className={`border rounded-xl p-5 bg-card ${!w.isActive ? "opacity-60 border-dashed" : "border-border"}`}>
-              <div className="flex items-start justify-between mb-2">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-orange-100 dark:bg-orange-950 flex items-center justify-center">
+            <div key={w.id} className={`border rounded-xl p-5 bg-card relative ${
+              !w.isActive ? "opacity-60 border-dashed" : w.isDefault ? "border-primary/50 shadow-md" : "border-border"
+            }`}>
+              {w.isDefault && (
+                <div className="absolute top-3 right-3">
+                  <span className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full bg-primary/10 text-primary">
+                    <Star size={10} /> По умолчанию
+                  </span>
+                </div>
+              )}
+              <div className="flex items-start mb-3">
+                <div className="flex items-center gap-3 flex-1 min-w-0 pr-20">
+                  <div className="w-10 h-10 rounded-xl bg-orange-100 dark:bg-orange-950 flex items-center justify-center flex-shrink-0">
                     <Warehouse size={18} className="text-orange-600 dark:text-orange-400" />
                   </div>
-                  <div>
-                    <div className="font-semibold">{w.name}</div>
+                  <div className="min-w-0">
+                    <div className="font-semibold truncate">{w.name}</div>
                     {!w.isActive && <span className="text-xs text-muted-foreground">Неактивен</span>}
+                    {w.address && <p className="text-xs text-muted-foreground mt-0.5 truncate">{w.address}</p>}
                   </div>
                 </div>
-                <div className="flex gap-1">
-                  <button onClick={() => openEdit(w)} className="p-1.5 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-lg"><Edit2 size={14} /></button>
-                  {w.isActive && <button onClick={() => handleDelete(w.id)} className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg"><Trash2 size={14} /></button>}
-                </div>
               </div>
-              {w.address && <p className="text-xs text-muted-foreground">{w.address}</p>}
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {!w.isDefault && w.isActive && (
+                  <button
+                    onClick={() => handleSetDefault(w.id)}
+                    disabled={setDefault.isPending}
+                    className="flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg border border-border hover:bg-primary/10 hover:border-primary/30 hover:text-primary transition-colors disabled:opacity-50">
+                    <Star size={11} /> Сделать по умолчанию
+                  </button>
+                )}
+                <button onClick={() => openEdit(w)} className="p-1.5 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-lg"><Edit2 size={14} /></button>
+                {w.isActive && <button onClick={() => handleDelete(w.id)} className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg"><Trash2 size={14} /></button>}
+              </div>
             </div>
           ))}
         </div>

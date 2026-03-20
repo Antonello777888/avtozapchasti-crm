@@ -69,6 +69,15 @@ router.post("/warehouses", requireAuth, async (req, res) => {
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 
+router.post("/warehouses/:id/set-default", requireAuth, requireRole("admin"), async (req, res) => {
+  const id = parseInt(req.params.id);
+  try {
+    await db.update(warehousesTable).set({ isDefault: false });
+    const [w] = await db.update(warehousesTable).set({ isDefault: true }).where(eq(warehousesTable.id, id)).returning();
+    res.json(w);
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
 router.put("/warehouses/:id", requireAuth, async (req, res) => {
   const { name, address, organizationId, isActive } = req.body;
   try {
@@ -514,6 +523,12 @@ async function applyReceiptStock(receiptId: number, userId: number) {
         documentType: "receipt", documentId: receiptId,
         notes: `Приход ${receipt.number}`, createdBy: userId,
       });
+      // Update cost price in products catalog from receipt
+      if (item.costPrice && Number(item.costPrice) > 0) {
+        await db.update(productsTable)
+          .set({ costPrice: String(item.costPrice), updatedAt: new Date() })
+          .where(eq(productsTable.id, item.productId));
+      }
     }
     if (item.productId || item.articleSnapshot) {
       const conds: any[] = [
@@ -548,12 +563,13 @@ router.get("/receipts", requireAuth, async (req, res) => {
   const offset = (pageNum - 1) * limitNum;
   try {
     const [total] = await db.select({ count: sql<number>`count(*)` }).from(receiptsTable).where(isNull(receiptsTable.deletedAt));
-    const rows = await db.select({ receipt: receiptsTable, supplierName: suppliersTable.name })
+    const rows = await db.select({ receipt: receiptsTable, supplierName: suppliersTable.name, warehouseName: warehousesTable.name })
       .from(receiptsTable)
       .leftJoin(suppliersTable, eq(receiptsTable.supplierId, suppliersTable.id))
+      .leftJoin(warehousesTable, eq(receiptsTable.warehouseId, warehousesTable.id))
       .where(isNull(receiptsTable.deletedAt))
       .orderBy(desc(receiptsTable.createdAt)).limit(limitNum).offset(offset);
-    const receipts = rows.map(r => ({ ...r.receipt, supplierName: r.supplierName }));
+    const receipts = rows.map(r => ({ ...r.receipt, supplierName: r.supplierName, warehouseName: r.warehouseName }));
     res.json({ data: receipts, total: Number(total.count), page: pageNum, limit: limitNum });
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
@@ -561,6 +577,8 @@ router.get("/receipts", requireAuth, async (req, res) => {
 router.post("/receipts", requireAuth, async (req, res) => {
   const user = (req as any).currentUser;
   const { supplierId, organizationId, warehouseId, comment, items = [] } = req.body;
+  if (!supplierId) return res.status(400).json({ error: "Поставщик обязателен" });
+  if (!warehouseId) return res.status(400).json({ error: "Склад обязателен" });
   try {
     const number = nextNumber("ПП");
     const totalCost = items.reduce((s: number, i: any) => s + Number(i.costPrice) * Number(i.quantity), 0);

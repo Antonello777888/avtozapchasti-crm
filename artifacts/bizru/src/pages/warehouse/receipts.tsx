@@ -4,7 +4,7 @@ import {
   useProducts, useDeleteReceipt, useMe, useReceipt, useUpdateReceipt,
 } from "@/lib/api";
 import { Link } from "wouter";
-import { Plus, FileText, Trash2, Search, X, Pencil } from "lucide-react";
+import { Plus, FileText, Trash2, Search, X, Pencil, AlertCircle } from "lucide-react";
 import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
 import { QuickCreateSupplier, QuickCreateWarehouse } from "@/components/QuickCreate";
 import { format } from "date-fns";
@@ -133,6 +133,20 @@ function ReceiptModal({ mode, receiptId, suppliers, warehouses, products, onClos
     { nameSnapshot: "", articleSnapshot: "", productId: null, quantity: "1", costPrice: "0" },
   ]);
   const [loaded, setLoaded] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  // Auto-select warehouse: single → auto-pick; multiple → pick default if set
+  useEffect(() => {
+    if (mode === "create" && !loaded) {
+      const activeWarehouses = warehouses.filter(w => w.isActive !== false);
+      if (activeWarehouses.length === 1) {
+        setForm(p => ({ ...p, warehouseId: String(activeWarehouses[0].id) }));
+      } else {
+        const def = activeWarehouses.find((w: any) => w.isDefault);
+        if (def) setForm(p => ({ ...p, warehouseId: String(def.id) }));
+      }
+    }
+  }, [warehouses, mode, loaded]);
 
   useEffect(() => {
     if (mode === "edit" && existing && !loaded) {
@@ -174,7 +188,16 @@ function ReceiptModal({ mode, receiptId, suppliers, warehouses, products, onClos
   const total = items.reduce((s, i) => s + Number(i.quantity) * Number(i.costPrice), 0);
   const isPending = createMut.isPending || updateMut.isPending;
 
+  function validate(): boolean {
+    const errs: Record<string, string> = {};
+    if (!form.supplierId) errs.supplierId = "Выберите поставщика";
+    if (!form.warehouseId) errs.warehouseId = "Выберите склад";
+    setErrors(errs);
+    return Object.keys(errs).length === 0;
+  }
+
   async function handleSubmit() {
+    if (!validate()) return;
     const payload = {
       supplierId: form.supplierId ? parseInt(form.supplierId) : null,
       warehouseId: form.warehouseId ? parseInt(form.warehouseId) : null,
@@ -218,25 +241,51 @@ function ReceiptModal({ mode, receiptId, suppliers, warehouses, products, onClos
           <div className="overflow-y-auto flex-1 p-6 space-y-4">
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-sm font-medium mb-1">Поставщик</label>
-                <div className="flex gap-1.5 items-center">
-                  <select className="flex-1 border border-border rounded-lg px-3 py-2 text-sm bg-background"
-                    value={form.supplierId} onChange={e => setForm(p => ({ ...p, supplierId: e.target.value }))}>
-                    <option value="">Без поставщика</option>
-                    {suppliers.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                  </select>
-                  <QuickCreateSupplier onCreated={s => setForm(p => ({ ...p, supplierId: String(s.id) }))} />
+                <label className="block text-sm font-medium mb-1">
+                  Поставщик <span className="text-destructive">*</span>
+                </label>
+                <div className="flex gap-1.5 items-start">
+                  <div className="flex-1">
+                    <select
+                      className={`w-full border rounded-lg px-3 py-2 text-sm bg-background ${errors.supplierId ? "border-destructive" : "border-border"}`}
+                      value={form.supplierId}
+                      onChange={e => { setForm(p => ({ ...p, supplierId: e.target.value })); setErrors(p => ({ ...p, supplierId: "" })); }}>
+                      <option value="">Выберите поставщика</option>
+                      {suppliers.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                    </select>
+                    {errors.supplierId && (
+                      <div className="flex items-center gap-1 text-xs text-destructive mt-1">
+                        <AlertCircle size={11} />{errors.supplierId}
+                      </div>
+                    )}
+                  </div>
+                  <QuickCreateSupplier onCreated={s => { setForm(p => ({ ...p, supplierId: String(s.id) })); setErrors(p => ({ ...p, supplierId: "" })); }} />
                 </div>
               </div>
               <div>
-                <label className="block text-sm font-medium mb-1">Склад</label>
-                <div className="flex gap-1.5 items-center">
-                  <select className="flex-1 border border-border rounded-lg px-3 py-2 text-sm bg-background"
-                    value={form.warehouseId} onChange={e => setForm(p => ({ ...p, warehouseId: e.target.value }))}>
-                    <option value="">Без склада</option>
-                    {(warehouses || []).map((w: any) => <option key={w.id} value={w.id}>{w.name}</option>)}
-                  </select>
-                  <QuickCreateWarehouse onCreated={w => setForm(p => ({ ...p, warehouseId: String(w.id) }))} />
+                <label className="block text-sm font-medium mb-1">
+                  Склад <span className="text-destructive">*</span>
+                </label>
+                <div className="flex gap-1.5 items-start">
+                  <div className="flex-1">
+                    <select
+                      className={`w-full border rounded-lg px-3 py-2 text-sm bg-background ${errors.warehouseId ? "border-destructive" : "border-border"}`}
+                      value={form.warehouseId}
+                      onChange={e => { setForm(p => ({ ...p, warehouseId: e.target.value })); setErrors(p => ({ ...p, warehouseId: "" })); }}>
+                      <option value="">Выберите склад</option>
+                      {(warehouses || []).map((w: any) => (
+                        <option key={w.id} value={w.id}>
+                          {w.name}{w.isDefault ? " (по умолчанию)" : ""}
+                        </option>
+                      ))}
+                    </select>
+                    {errors.warehouseId && (
+                      <div className="flex items-center gap-1 text-xs text-destructive mt-1">
+                        <AlertCircle size={11} />{errors.warehouseId}
+                      </div>
+                    )}
+                  </div>
+                  <QuickCreateWarehouse onCreated={w => { setForm(p => ({ ...p, warehouseId: String(w.id) })); setErrors(p => ({ ...p, warehouseId: "" })); }} />
                 </div>
               </div>
             </div>
@@ -376,6 +425,7 @@ export default function ReceiptsPage() {
               <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Номер</th>
               <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Дата</th>
               <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Поставщик</th>
+              <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Склад</th>
               <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Статус</th>
               <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Комментарий</th>
               <th className="text-right px-4 py-3 font-semibold text-muted-foreground">Сумма</th>
@@ -383,9 +433,9 @@ export default function ReceiptsPage() {
             </tr>
           </thead>
           <tbody>
-            {isLoading && <tr><td colSpan={7} className="text-center py-12 text-muted-foreground">Загрузка...</td></tr>}
+            {isLoading && <tr><td colSpan={8} className="text-center py-12 text-muted-foreground">Загрузка...</td></tr>}
             {!isLoading && receipts.length === 0 && (
-              <tr><td colSpan={7} className="text-center py-16">
+              <tr><td colSpan={8} className="text-center py-16">
                 <FileText size={40} className="mx-auto opacity-20 mb-3 text-muted-foreground" />
                 <p className="text-muted-foreground">Приходов нет</p>
               </td></tr>
@@ -394,7 +444,13 @@ export default function ReceiptsPage() {
               const st = STATUS_LABEL[r.status] ?? { label: r.status, color: "bg-gray-100 text-gray-600" };
               return (
                 <tr key={r.id} className="border-b border-border last:border-0 hover:bg-muted/20 group">
-                  <td className="px-4 py-3 font-mono font-medium text-primary">{r.number}</td>
+                  <td className="px-4 py-3">
+                    <Link
+                      href={`/warehouse/receipts/${r.id}`}
+                      className="font-mono font-semibold text-primary hover:underline">
+                      {r.number}
+                    </Link>
+                  </td>
                   <td className="px-4 py-3 text-muted-foreground">
                     {format(new Date(r.createdAt), "dd.MM.yyyy HH:mm", { locale: ru })}
                   </td>
@@ -402,6 +458,9 @@ export default function ReceiptsPage() {
                     {r.supplierName && r.supplierId
                       ? <Link href="/suppliers" className="text-primary hover:underline font-medium text-sm">{r.supplierName}</Link>
                       : <span className="text-muted-foreground">—</span>}
+                  </td>
+                  <td className="px-4 py-3 text-sm text-muted-foreground">
+                    {r.warehouseName || "—"}
                   </td>
                   <td className="px-4 py-3">
                     <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${st.color}`}>{st.label}</span>

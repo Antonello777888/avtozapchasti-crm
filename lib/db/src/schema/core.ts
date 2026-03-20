@@ -27,6 +27,7 @@ export const warehousesTable = pgTable("warehouses", {
   name: text("name").notNull(),
   address: text("address"),
   isActive: boolean("is_active").notNull().default(true),
+  isDefault: boolean("is_default").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });

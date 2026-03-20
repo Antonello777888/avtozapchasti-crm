@@ -254,6 +254,13 @@ export function useCreateWarehouse() {
   const qc = useQueryClient();
   return useMutation({ mutationFn: (data: any) => post<any>("/warehouses", data), onSuccess: () => qc.invalidateQueries({ queryKey: ["warehouses"] }) });
 }
+export function useSetDefaultWarehouse() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => post<any>(`/warehouses/${id}/set-default`, {}),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["warehouses"] }); qc.invalidateQueries({ queryKey: ["warehouses-all"] }); },
+  });
+}
 export function useDeleteStock() {
   const qc = useQueryClient();
   return useMutation({ mutationFn: (id: number) => del(`/stock/${id}`), onSuccess: () => qc.invalidateQueries({ queryKey: ["stock"] }) });
