@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { useClients, useCreateClient, useUpdateClient, useDeleteClient, useMe, useBulkDeleteClients, downloadClientTemplate, exportClients, importClients } from "@/lib/api";
-import { Plus, Search, Phone, Car, Edit2, Trash2, User, Building2, AlertTriangle, Lock, ChevronRight, Mail, Download, Upload, FileDown, CheckSquare, Square, X } from "lucide-react";
+import { Plus, Search, Phone, Car, Edit2, Trash2, User, Building2, AlertTriangle, Lock, ChevronRight, Mail, Download, Upload, FileDown, CheckSquare, Square, X, ArrowUpDown } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
 import { RequestDeleteModal } from "@/components/RequestDeleteModal";
@@ -14,6 +14,7 @@ export default function ClientsPage() {
   const [, navigate] = useLocation();
   const [search, setSearch] = useState("");
   const [type, setType] = useState("");
+  const [sortBy, setSortBy] = useState("");
   const [page] = useState(1);
   const [modal, setModal] = useState<"none" | "create" | "edit">("none");
   const [editClient, setEditClient] = useState<any>(null);
@@ -34,8 +35,18 @@ export default function ClientsPage() {
   const deleteMut = useDeleteClient();
   const bulkDeleteMut = useBulkDeleteClients();
 
-  const clients = data?.data ?? [];
+  const clientsRaw = data?.data ?? [];
   const total = data?.total ?? 0;
+
+  const clients = [...clientsRaw].sort((a: any, b: any) => {
+    switch (sortBy) {
+      case "name_asc": return a.name.localeCompare(b.name, "ru");
+      case "name_desc": return b.name.localeCompare(a.name, "ru");
+      case "type_asc": return (a.type || "").localeCompare(b.type || "", "ru");
+      case "type_desc": return (b.type || "").localeCompare(a.type || "", "ru");
+      default: return 0;
+    }
+  });
 
   const allSelected = clients.length > 0 && clients.every((c: any) => selected.has(c.id));
   const someSelected = selected.size > 0;
@@ -156,6 +167,17 @@ export default function ClientsPage() {
           <option value="wholesale">Опт</option>
           <option value="online">Интернет</option>
         </select>
+        <div className="flex items-center gap-1.5">
+          <ArrowUpDown size={14} className="text-muted-foreground" />
+          <select className="px-3 py-2 text-sm border border-border rounded-lg bg-background"
+            value={sortBy} onChange={e => setSortBy(e.target.value)}>
+            <option value="">Без сортировки</option>
+            <option value="name_asc">Имя А→Я</option>
+            <option value="name_desc">Имя Я→А</option>
+            <option value="type_asc">Тип А→Я</option>
+            <option value="type_desc">Тип Я→А</option>
+          </select>
+        </div>
       </div>
 
       {/* Bulk action bar */}

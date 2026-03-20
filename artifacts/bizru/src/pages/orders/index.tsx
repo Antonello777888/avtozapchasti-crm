@@ -2,7 +2,8 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation } from "wouter";
 import { useOrders, useUpdateOrder, useDeleteOrder, useMe, apiGet } from "@/lib/api";
-import { Plus, Search, ShoppingCart, ChevronDown, GripVertical, Trash2, AlertTriangle, X, FileText, CreditCard, ArrowDownCircle, Send, RotateCcw, Package } from "lucide-react";
+import { Plus, Search, ShoppingCart, ChevronDown, GripVertical, Trash2, AlertTriangle, X, FileText, CreditCard, ArrowDownCircle, Send, RotateCcw, Package, ChevronsUpDown, ChevronUp } from "lucide-react";
+import { SortState, nextSort, sortItems, ResetSortButton } from "@/components/SortableHeader";
 import { RequestDeleteModal } from "@/components/RequestDeleteModal";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
@@ -78,6 +79,7 @@ export default function OrdersPage() {
   const [statusFilter, setStatusFilter] = useState("");
   const [page] = useState(1);
   const [isNewOpen, setIsNewOpen] = useState(false);
+  const [sort, setSort] = useState<SortState>({ key: null, dir: null });
   const { toast } = useToast();
   const [, navigate] = useLocation();
 
@@ -88,8 +90,23 @@ export default function OrdersPage() {
   const deleteOrder = useDeleteOrder();
   const [requestDeleteOrder, setRequestDeleteOrder] = useState<{ id: number; number: string } | null>(null);
 
-  const orders = data?.data ?? [];
+  const ordersRaw = data?.data ?? [];
   const total = data?.total ?? 0;
+
+  const onSortOrder = (key: string) => setSort(prev => nextSort(prev, key));
+  const orders = sortItems(ordersRaw, sort, (o: any, key) => {
+    switch (key) {
+      case "number": return o.number ?? "";
+      case "date": return new Date(o.createdAt).getTime();
+      case "client": return o.clientName ?? "";
+      case "manager": return o.managerName ?? "";
+      case "status": return o.status ?? "";
+      case "total": return Number(o.totalRevenue || 0);
+      case "paid": return Number(o.totalPaid || 0);
+      case "debt": return Math.max(0, Number(o.totalRevenue || 0) - Number(o.totalPaid || 0));
+      default: return "";
+    }
+  });
 
   // ── Column config ──────────────────────────────────────────────
   const [colOrder, setColOrder] = useState<string[]>(loadColOrder);
@@ -294,6 +311,7 @@ export default function OrdersPage() {
         }} className="px-3 py-2 text-xs border border-border rounded-lg text-muted-foreground hover:bg-muted">
           Сбросить столбцы
         </button>
+        <ResetSortButton sort={sort} onReset={() => setSort({ key: null, dir: null })} />
       </div>
 
       <p className="text-xs text-muted-foreground flex items-center gap-1.5">
@@ -310,23 +328,34 @@ export default function OrdersPage() {
           </colgroup>
           <thead className="bg-muted/50 border-b border-border">
             <tr>
-              {orderedCols.map(col => (
-                <th key={col.id} draggable
-                  onDragStart={() => setDragCol(col.id)}
-                  onDragOver={e => { e.preventDefault(); setDragOverCol(col.id); }}
-                  onDrop={() => handleDrop(col.id)}
-                  onDragEnd={() => { setDragCol(null); setDragOverCol(null); }}
-                  className={`relative select-none px-3 py-3 font-semibold text-muted-foreground text-xs uppercase tracking-wide cursor-grab active:cursor-grabbing whitespace-nowrap overflow-hidden transition-colors ${col.align === "right" ? "text-right" : "text-left"} ${dragOverCol === col.id && dragCol !== col.id ? "bg-primary/10" : ""}`}
-                  style={{ width: colWidths[col.id] ?? col.defaultWidth }}>
-                  <span className="flex items-center gap-1 overflow-hidden">
-                    <GripVertical size={11} className="opacity-30 shrink-0" />
-                    <span className="truncate">{col.label}</span>
-                  </span>
-                  <div className="absolute right-0 top-0 bottom-0 w-2 cursor-col-resize group z-10" onMouseDown={e => onResizeMouseDown(e, col.id)}>
-                    <div className="absolute right-0 top-2 bottom-2 w-0.5 bg-border group-hover:bg-primary/60 transition-colors" />
-                  </div>
-                </th>
-              ))}
+              {orderedCols.map(col => {
+                const colSort = sort.key === col.id ? sort.dir : null;
+                return (
+                  <th key={col.id} draggable
+                    onDragStart={() => setDragCol(col.id)}
+                    onDragOver={e => { e.preventDefault(); setDragOverCol(col.id); }}
+                    onDrop={() => handleDrop(col.id)}
+                    onDragEnd={() => { setDragCol(null); setDragOverCol(null); }}
+                    className={`relative select-none px-3 py-3 font-semibold text-muted-foreground text-xs uppercase tracking-wide cursor-grab active:cursor-grabbing whitespace-nowrap overflow-hidden transition-colors ${col.align === "right" ? "text-right" : "text-left"} ${dragOverCol === col.id && dragCol !== col.id ? "bg-primary/10" : ""} ${sort.key === col.id ? "text-primary" : ""}`}
+                    style={{ width: colWidths[col.id] ?? col.defaultWidth }}>
+                    <span className={`flex items-center gap-1 overflow-hidden ${col.align === "right" ? "justify-end" : ""}`}>
+                      <GripVertical size={11} className="opacity-30 shrink-0" />
+                      <span className="truncate">{col.label}</span>
+                      <button
+                        onMouseDown={e => e.stopPropagation()}
+                        onClick={e => { e.stopPropagation(); onSortOrder(col.id); }}
+                        className={`shrink-0 hover:text-primary transition-colors ${colSort ? "text-primary" : "opacity-30 hover:opacity-100"}`}
+                        title="Сортировка"
+                      >
+                        {colSort === "asc" ? <ChevronUp size={11} /> : colSort === "desc" ? <ChevronDown size={11} /> : <ChevronsUpDown size={11} />}
+                      </button>
+                    </span>
+                    <div className="absolute right-0 top-0 bottom-0 w-2 cursor-col-resize group z-10" onMouseDown={e => onResizeMouseDown(e, col.id)}>
+                      <div className="absolute right-0 top-2 bottom-2 w-0.5 bg-border group-hover:bg-primary/60 transition-colors" />
+                    </div>
+                  </th>
+                );
+              })}
               <th className="w-20 px-2 py-3 text-center text-xs font-semibold text-muted-foreground uppercase tracking-wide">Действия</th>
             </tr>
           </thead>

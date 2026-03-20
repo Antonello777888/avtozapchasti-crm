@@ -5,11 +5,13 @@ import { Plus, Search, Edit2, Trash2, Package, CheckSquare, Square, X, Download,
 import { useToast } from "@/hooks/use-toast";
 import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
 import { RequestDeleteModal } from "@/components/RequestDeleteModal";
+import { SortableHeader, ResetSortButton, SortState, nextSort, sortItems } from "@/components/SortableHeader";
 
 const fmt = (n: any) => Number(n || 0).toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export default function ProductsPage() {
   const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<SortState>({ key: null, dir: null });
   const [modal, setModal] = useState<"none" | "create" | "edit">("none");
   const [editProduct, setEditProduct] = useState<any>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
@@ -33,10 +35,30 @@ export default function ProductsPage() {
   const deleteMut = useDeleteProduct();
   const bulkDeleteMut = useBulkDeleteProducts();
 
-  const products = data?.data ?? [];
+  const productsRaw = data?.data ?? [];
   const total = data?.total ?? 0;
 
-  const allSelected = products.length > 0 && products.every((p: any) => selected.has(p.id));
+  const onSort = (key: string) => setSort(prev => nextSort(prev, key));
+  const products = sortItems(productsRaw, sort, (p: any, key) => {
+    switch (key) {
+      case "article": return p.article ?? "";
+      case "brand": return p.brand ?? "";
+      case "name": return p.name ?? "";
+      case "unit": return p.unitName ?? "";
+      case "retailPrice": return Number(p.retailPrice || 0);
+      case "costPrice": return Number(p.costPrice || 0);
+      case "stock": return Number(p.stockQuantity || 0);
+      case "orders": return Number(p.ordersQuantity || 0);
+      case "markup": {
+        const cost = Number(p.costPrice || 0);
+        const retail = Number(p.retailPrice || 0);
+        return cost > 0 ? ((retail - cost) / cost) * 100 : 0;
+      }
+      default: return "";
+    }
+  });
+
+  const allSelected = productsRaw.length > 0 && productsRaw.every((p: any) => selected.has(p.id));
   const someSelected = selected.size > 0;
 
   function toggleSelect(id: number) {
@@ -149,11 +171,12 @@ export default function ProductsPage() {
         </div>
       </div>
 
-      <div className="flex gap-3 items-center">
+      <div className="flex gap-3 items-center flex-wrap">
         <div className="relative flex-1 max-w-sm">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <input className="w-full pl-9 pr-4 py-2 text-sm border border-border rounded-lg bg-background" placeholder="Артикул, бренд или название..." value={search} onChange={e => setSearch(e.target.value)} />
         </div>
+        <ResetSortButton sort={sort} onReset={() => setSort({ key: null, dir: null })} />
       </div>
 
       {/* Bulk action bar */}
@@ -178,20 +201,20 @@ export default function ProductsPage() {
         <table className="w-full text-sm">
           <thead className="bg-muted/50 border-b border-border">
             <tr>
-              <th className="px-4 py-3 w-10">
+              <th className="px-4 py-3 w-10 text-muted-foreground">
                 <button onClick={toggleAll} className="text-muted-foreground hover:text-foreground">
                   {allSelected ? <CheckSquare size={16} className="text-primary" /> : <Square size={16} />}
                 </button>
               </th>
-              <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Артикул</th>
-              <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Бренд</th>
-              <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Название</th>
-              <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Ед.</th>
-              <th className="text-right px-4 py-3 font-semibold text-muted-foreground">Цена прод.</th>
-              <th className="text-right px-4 py-3 font-semibold text-muted-foreground">Себест.</th>
-              <th className="text-right px-4 py-3 font-semibold text-muted-foreground">На складе</th>
-              <th className="text-right px-4 py-3 font-semibold text-muted-foreground">В заказах</th>
-              <th className="text-right px-4 py-3 font-semibold text-muted-foreground">Наценка</th>
+              <SortableHeader label="Артикул" sortKey="article" sort={sort} onSort={onSort} />
+              <SortableHeader label="Бренд" sortKey="brand" sort={sort} onSort={onSort} />
+              <SortableHeader label="Название" sortKey="name" sort={sort} onSort={onSort} />
+              <SortableHeader label="Ед." sortKey="unit" sort={sort} onSort={onSort} />
+              <SortableHeader label="Цена прод." sortKey="retailPrice" sort={sort} onSort={onSort} align="right" />
+              <SortableHeader label="Себест." sortKey="costPrice" sort={sort} onSort={onSort} align="right" />
+              <SortableHeader label="На складе" sortKey="stock" sort={sort} onSort={onSort} align="right" />
+              <SortableHeader label="В заказах" sortKey="orders" sort={sort} onSort={onSort} align="right" />
+              <SortableHeader label="Наценка" sortKey="markup" sort={sort} onSort={onSort} align="right" />
               <th className="w-24 px-4 py-3"></th>
             </tr>
           </thead>

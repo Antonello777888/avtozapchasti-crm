@@ -10,6 +10,7 @@ import { QuickCreateSupplier, QuickCreateWarehouse } from "@/components/QuickCre
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
 import { useToast } from "@/hooks/use-toast";
+import { SortableHeader, ResetSortButton, SortState, nextSort, sortItems } from "@/components/SortableHeader";
 
 const STATUS_LABEL: Record<string, { label: string; color: string }> = {
   draft: { label: "Черновик", color: "bg-gray-100 text-gray-600" },
@@ -384,14 +385,28 @@ export default function ReceiptsPage() {
   const { data: productsData } = useProducts({ limit: 2000 });
   const deleteMut = useDeleteReceipt();
   const { toast } = useToast();
+  const [sort, setSort] = useState<SortState>({ key: null, dir: null });
 
   const [createModal, setCreateModal] = useState(false);
   const [editId, setEditId] = useState<number | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
 
-  const receipts = data?.data ?? [];
+  const receiptsRaw = data?.data ?? [];
   const suppliers = suppliersData?.data ?? [];
   const products: any[] = productsData?.data ?? [];
+
+  const onSort = (key: string) => setSort(prev => nextSort(prev, key));
+  const receipts = sortItems(receiptsRaw, sort, (r: any, key) => {
+    switch (key) {
+      case "number": return r.number ?? "";
+      case "date": return new Date(r.createdAt).getTime();
+      case "supplier": return r.supplierName ?? "";
+      case "warehouse": return r.warehouseName ?? "";
+      case "status": return r.status ?? "";
+      case "total": return Number(r.totalCost || 0);
+      default: return "";
+    }
+  });
 
   async function handleConfirmDelete(_cascade: boolean) {
     if (!deleteTarget) return;
@@ -418,17 +433,21 @@ export default function ReceiptsPage() {
         </button>
       </div>
 
+      <div className="flex gap-2">
+        <ResetSortButton sort={sort} onReset={() => setSort({ key: null, dir: null })} />
+      </div>
+
       <div className="border border-border rounded-xl overflow-hidden bg-card shadow-sm">
         <table className="w-full text-sm">
           <thead className="bg-muted/50 border-b border-border">
             <tr>
-              <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Номер</th>
-              <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Дата</th>
-              <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Поставщик</th>
-              <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Склад</th>
-              <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Статус</th>
-              <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Комментарий</th>
-              <th className="text-right px-4 py-3 font-semibold text-muted-foreground">Сумма</th>
+              <SortableHeader label="Номер" sortKey="number" sort={sort} onSort={onSort} />
+              <SortableHeader label="Дата" sortKey="date" sort={sort} onSort={onSort} />
+              <SortableHeader label="Поставщик" sortKey="supplier" sort={sort} onSort={onSort} />
+              <SortableHeader label="Склад" sortKey="warehouse" sort={sort} onSort={onSort} />
+              <SortableHeader label="Статус" sortKey="status" sort={sort} onSort={onSort} />
+              <th className="text-left px-4 py-3 font-semibold text-muted-foreground text-xs uppercase tracking-wide">Комментарий</th>
+              <SortableHeader label="Сумма" sortKey="total" sort={sort} onSort={onSort} align="right" />
               <th className="w-24 px-4 py-3"></th>
             </tr>
           </thead>

@@ -7,6 +7,7 @@ import { ru } from "date-fns/locale";
 import { useToast } from "@/hooks/use-toast";
 import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
 import { RequestDeleteModal } from "@/components/RequestDeleteModal";
+import { SortableHeader, ResetSortButton, SortState, nextSort, sortItems } from "@/components/SortableHeader";
 
 const STATUS_LABELS: Record<string, { label: string; color: string }> = {
   draft: { label: "Черновик", color: "bg-gray-100 text-gray-600" },
@@ -21,6 +22,7 @@ const fmt = (n: any) => Number(n || 0).toLocaleString("ru-RU", { minimumFraction
 
 export default function SupplierOrdersPage() {
   const [status, setStatus] = useState("");
+  const [sort, setSort] = useState<SortState>({ key: null, dir: null });
   const { data: user } = useMe();
   const isAdmin = (user as any)?.role === "admin";
   const { data, isLoading, refetch } = useSupplierOrders({ status: status || undefined });
@@ -28,6 +30,8 @@ export default function SupplierOrdersPage() {
   const deleteMut = useDeleteSupplierOrder();
   const { toast } = useToast();
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
+
+  const onSort = (key: string) => setSort(prev => nextSort(prev, key));
 
   async function handleConfirmDelete(_cascade: boolean) {
     if (!deleteTarget) return;
@@ -39,8 +43,19 @@ export default function SupplierOrdersPage() {
     } catch (e: any) { toast({ title: "Ошибка", description: e.message, variant: "destructive" }); }
   }
 
-  const orders = data?.data ?? [];
+  const ordersRaw = data?.data ?? [];
   const total = data?.total ?? 0;
+
+  const orders = sortItems(ordersRaw, sort, (o: any, key) => {
+    switch (key) {
+      case "number": return o.number ?? "";
+      case "date": return new Date(o.createdAt).getTime();
+      case "supplier": return o.supplierName ?? "";
+      case "status": return o.status ?? "";
+      case "total": return Number(o.totalCost || 0);
+      default: return "";
+    }
+  });
 
   async function handleChangeStatus(id: number, newStatus: string) {
     try {
@@ -59,20 +74,23 @@ export default function SupplierOrdersPage() {
         </div>
       </div>
 
-      <select className="px-3 py-2 text-sm border border-border rounded-lg bg-background" value={status} onChange={e => setStatus(e.target.value)}>
-        <option value="">Все статусы</option>
-        {Object.entries(STATUS_LABELS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-      </select>
+      <div className="flex gap-3 flex-wrap">
+        <select className="px-3 py-2 text-sm border border-border rounded-lg bg-background" value={status} onChange={e => setStatus(e.target.value)}>
+          <option value="">Все статусы</option>
+          {Object.entries(STATUS_LABELS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+        </select>
+        <ResetSortButton sort={sort} onReset={() => setSort({ key: null, dir: null })} />
+      </div>
 
       <div className="border border-border rounded-xl overflow-hidden bg-card shadow-sm">
         <table className="w-full text-sm">
           <thead className="bg-muted/50 border-b border-border">
             <tr>
-              <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Номер</th>
-              <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Дата</th>
-              <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Поставщик</th>
-              <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Статус</th>
-              <th className="text-right px-4 py-3 font-semibold text-muted-foreground">Сумма</th>
+              <SortableHeader label="Номер" sortKey="number" sort={sort} onSort={onSort} />
+              <SortableHeader label="Дата" sortKey="date" sort={sort} onSort={onSort} />
+              <SortableHeader label="Поставщик" sortKey="supplier" sort={sort} onSort={onSort} />
+              <SortableHeader label="Статус" sortKey="status" sort={sort} onSort={onSort} />
+              <SortableHeader label="Сумма" sortKey="total" sort={sort} onSort={onSort} align="right" />
               <th className="w-28 px-4 py-3"></th>
             </tr>
           </thead>

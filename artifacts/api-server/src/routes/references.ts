@@ -1,7 +1,9 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { organizationsTable } from "@workspace/db/schema";
-import { eq } from "drizzle-orm";
+import {
+  organizationsTable, warehousesTable, customerOrdersTable, financeAccountsTable,
+} from "@workspace/db/schema";
+import { eq, or, isNotNull, count } from "drizzle-orm";
 import { requireAuth } from "../middlewares/auth.js";
 
 const router = Router();
@@ -36,6 +38,7 @@ router.post("/organizations", requireAuth, async (req, res) => {
 router.put("/organizations/:id", requireAuth, async (req, res) => {
   const id = parseInt(req.params.id);
   const { name, inn, kpp, ogrn, address, phone, email, director, bankName, bik, checkingAccount, corrAccount, logoUrl, contractTemplate, isActive } = req.body;
+  if (!name?.trim()) return res.status(400).json({ error: "Название обязательно" });
   try {
     const [org] = await db.update(organizationsTable).set({
       name, inn, kpp, ogrn, address, phone, email, director,
@@ -48,8 +51,22 @@ router.put("/organizations/:id", requireAuth, async (req, res) => {
 });
 
 router.delete("/organizations/:id", requireAuth, async (req, res) => {
+  const id = parseInt(req.params.id);
   try {
-    await db.update(organizationsTable).set({ isActive: false }).where(eq(organizationsTable.id, parseInt(req.params.id)));
+    // Check if org is used anywhere
+    const [whCount] = await db.select({ c: count() }).from(warehousesTable).where(eq(warehousesTable.organizationId, id));
+    if (Number(whCount?.c) > 0) {
+      return res.status(409).json({ error: `Организация используется в ${whCount.c} складах. Сначала измените склады.` });
+    }
+    const [ordCount] = await db.select({ c: count() }).from(customerOrdersTable).where(eq(customerOrdersTable.organizationId as any, id));
+    if (Number(ordCount?.c) > 0) {
+      return res.status(409).json({ error: `Организация используется в ${ordCount.c} заказах покупателей.` });
+    }
+    const [finCount] = await db.select({ c: count() }).from(financeAccountsTable).where(eq(financeAccountsTable.organizationId as any, id));
+    if (Number(finCount?.c) > 0) {
+      return res.status(409).json({ error: `Организация используется в ${finCount.c} счетах/кассах.` });
+    }
+    await db.update(organizationsTable).set({ isActive: false, updatedAt: new Date() }).where(eq(organizationsTable.id, id));
     res.json({ success: true });
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });

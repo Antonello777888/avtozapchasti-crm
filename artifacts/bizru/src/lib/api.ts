@@ -442,6 +442,13 @@ export function useTopProducts(params?: Record<string, any>) {
 export function useOrganizations() {
   return useQuery({ queryKey: ["organizations"], queryFn: () => get<any[]>("/organizations") });
 }
+export function useDeleteOrganization() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => del(`/organizations/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["organizations"] }),
+  });
+}
 
 // ── Auth ──────────────────────────────────────────────
 export function useMe() {
