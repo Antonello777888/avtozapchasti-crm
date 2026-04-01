@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Box, Loader2 } from "lucide-react";
-import { useLogin } from "@workspace/api-client-react";
+import { useMutation } from "@tanstack/react-query";
+import { apiPost } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
 import { useLocation } from "wouter";
 
@@ -10,27 +11,27 @@ export default function Login() {
   const { toast } = useToast();
   const [, navigate] = useLocation();
 
-  const loginMutation = useLogin({
-    mutation: {
-      onSuccess: (data) => {
-        if (data.token) {
-          localStorage.setItem("auth_token", data.token);
-        }
-        navigate("/");
-      },
-      onError: () => {
-        toast({
-          title: "Ошибка авторизации",
-          description: "Неверный email или пароль",
-          variant: "destructive"
-        });
+  const loginMutation = useMutation({
+    mutationFn: (data: { email: string; password: string }) =>
+      apiPost<{ token: string; user: any }>("/auth/login", data),
+    onSuccess: (data) => {
+      if (data.token) {
+        localStorage.setItem("auth_token", data.token);
       }
-    }
+      navigate("/");
+    },
+    onError: () => {
+      toast({
+        title: "Ошибка авторизации",
+        description: "Неверный email или пароль",
+        variant: "destructive",
+      });
+    },
   });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    loginMutation.mutate({ data: { email, password } });
+    loginMutation.mutate({ email, password });
   };
 
   return (

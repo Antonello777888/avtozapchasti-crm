@@ -3,8 +3,8 @@ import { Link, useLocation } from "wouter";
 import {
   LayoutDashboard, Users, Package, ArrowRightLeft, Truck,
   ShoppingCart, BarChart3, Settings, ShieldCheck, LogOut,
-  Box, Wallet, ClipboardList, FileText, TrendingUp,
-  Minus, BookOpen, Building2, Warehouse, Scale, Trash2, ClipboardX,
+  Box, Wallet, ClipboardList, FileText, TrendingUp, Minus,
+  BookOpen, Building2, Warehouse, Scale, Trash2, ClipboardX,
   ChevronDown, ChevronRight, PanelLeftClose,
 } from "lucide-react";
 import { useMe, useModules, useDeleteRequestsCount } from "@/lib/api";

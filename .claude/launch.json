@@ -7,7 +7,9 @@
       "runtimeArgs": ["--filter", "@workspace/api-server", "dev"],
       "port": 5000,
       "env": {
-        "PORT": "5000"
+        "PORT": "5000",
+        "NODE_ENV": "development",
+        "DATABASE_URL": "postgresql://postgres:postgres@localhost:5432/bizru"
       }
     },
     {
@@ -16,8 +18,7 @@
       "runtimeArgs": ["--filter", "@workspace/bizru", "dev"],
       "port": 5173,
       "env": {
-        "PORT": "5173",
-        "BASE_PATH": "/"
+        "PORT": "5173"
       }
     }
   ]

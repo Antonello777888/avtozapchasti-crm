@@ -86,7 +86,6 @@ function ProtectedRoutes() {
         <Route path="/clients" component={Clients} />
         <Route path="/clients/:id" component={ClientDetail} />
         <Route path="/suppliers" component={Suppliers} />
-
         {/* Finance */}
         <Route path="/finance" component={Finance} />
 
@@ -132,7 +131,7 @@ function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
-        <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+        <WouterRouter base={import.meta.env.BASE_URL.replace(/\/+$/, "") || undefined}>
           <Router />
         </WouterRouter>
         <Toaster />

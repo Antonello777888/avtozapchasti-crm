@@ -1,9 +1,7 @@
 import { Bell, Search } from "lucide-react";
-import { useGetNotifications } from "@workspace/api-client-react";
 
 export function Header() {
-  const { data: notifications } = useGetNotifications();
-  const unreadCount = notifications?.filter(n => !n.isRead).length || 0;
+  const unreadCount = 0;
 
   return (
     <header className="h-16 bg-card border-b border-border flex items-center justify-between px-8 sticky top-0 z-30 shadow-sm shadow-black/5">

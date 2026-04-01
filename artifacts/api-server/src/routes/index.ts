@@ -14,7 +14,6 @@ import notificationsRouter from "./notifications.js";
 import adminRouter from "./admin.js";
 import referencesRouter from "./references.js";
 import trashRouter from "./trash.js";
-
 const router: IRouter = Router();
 
 router.use(healthRouter);

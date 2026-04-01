@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, timestamp, json, pgEnum, boolean } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, timestamp, json, pgEnum } from "drizzle-orm/pg-core";
 import { usersTable } from "./users";
 
 export const auditLogTable = pgTable("audit_log", {
@@ -27,16 +27,5 @@ export const deleteRequestsTable = pgTable("delete_requests", {
   reviewedAt: timestamp("reviewed_at"),
 });
 
-export const notificationsTable = pgTable("notifications", {
-  id: serial("id").primaryKey(),
-  userId: integer("user_id").references(() => usersTable.id, { onDelete: "cascade" }),
-  title: text("title").notNull(),
-  message: text("message").notNull(),
-  type: text("type").notNull().default("info"),
-  isRead: boolean("is_read").notNull().default(false),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-});
-
 export type AuditLog = typeof auditLogTable.$inferSelect;
 export type DeleteRequest = typeof deleteRequestsTable.$inferSelect;
-export type Notification = typeof notificationsTable.$inferSelect;

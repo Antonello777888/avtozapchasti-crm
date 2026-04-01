@@ -3,6 +3,9 @@ import { db } from "@workspace/db";
 import { auditLogTable, deleteRequestsTable, clientsTable, suppliersTable, productsTable, supplierOrdersTable, trashItemsTable } from "@workspace/db/schema";
 import { eq, desc, sql, and, isNull } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middlewares/auth.js";
+import { AppError, NotFoundError } from "../middlewares/error-handler.js";
+import { validate } from "../middlewares/validate.js";
+import { createDeleteRequestSchema } from "../schemas.js";
 
 const router = Router();
 
@@ -11,75 +14,63 @@ router.get("/audit", requireAuth, requireRole("admin"), async (req, res) => {
   const { page = "1", limit = "30" } = req.query as Record<string, string>;
   const pageNum = parseInt(page), limitNum = parseInt(limit);
   const offset = (pageNum - 1) * limitNum;
-  try {
-    const [total] = await db.select({ count: sql<number>`count(*)` }).from(auditLogTable);
-    const logs = await db.select().from(auditLogTable)
-      .orderBy(desc(auditLogTable.createdAt)).limit(limitNum).offset(offset);
-    res.json({ data: logs, total: Number(total.count), page: pageNum, limit: limitNum });
-  } catch (e: any) { res.status(500).json({ error: e.message }); }
+  const [total] = await db.select({ count: sql<number>`count(*)` }).from(auditLogTable);
+  const logs = await db.select().from(auditLogTable)
+    .orderBy(desc(auditLogTable.createdAt)).limit(limitNum).offset(offset);
+  res.json({ data: logs, total: Number(total.count), page: pageNum, limit: limitNum });
 });
 
 // ── Delete requests ──────────────────────────────────────────────
 router.get("/delete-requests", requireAuth, async (req, res) => {
-  try {
-    const user = (req as any).currentUser;
-    const { status } = req.query as Record<string, string>;
-    const conds: any[] = [];
-    if (user.role === "manager") conds.push(eq(deleteRequestsTable.requestedBy, user.id));
-    if (status) conds.push(eq(deleteRequestsTable.status, status as any));
-    const requests = await db.select().from(deleteRequestsTable)
-      .where(conds.length ? and(...conds) : undefined)
-      .orderBy(desc(deleteRequestsTable.requestedAt));
-    res.json(requests);
-  } catch (e: any) { res.status(500).json({ error: e.message }); }
+  const user = (req as any).currentUser;
+  const { status } = req.query as Record<string, string>;
+  const conds: any[] = [];
+  if (user.role === "manager") conds.push(eq(deleteRequestsTable.requestedBy, user.id));
+  if (status) conds.push(eq(deleteRequestsTable.status, status as any));
+  const requests = await db.select().from(deleteRequestsTable)
+    .where(conds.length ? and(...conds) : undefined)
+    .orderBy(desc(deleteRequestsTable.requestedAt));
+  res.json(requests);
 });
 
 router.get("/delete-requests/count", requireAuth, requireRole("admin"), async (req, res) => {
-  try {
-    const [row] = await db.select({ count: sql<number>`count(*)` })
-      .from(deleteRequestsTable)
-      .where(eq(deleteRequestsTable.status, "pending"));
-    res.json({ count: Number(row.count) });
-  } catch (e: any) { res.status(500).json({ error: e.message }); }
+  const [row] = await db.select({ count: sql<number>`count(*)` })
+    .from(deleteRequestsTable)
+    .where(eq(deleteRequestsTable.status, "pending"));
+  res.json({ count: Number(row.count) });
 });
 
-router.post("/delete-requests", requireAuth, async (req, res) => {
+router.post("/delete-requests", requireAuth, validate(createDeleteRequestSchema), async (req, res) => {
   const user = (req as any).currentUser;
   const { entityType, entityId, entityDescription, reason } = req.body;
-  try {
-    const [request] = await db.insert(deleteRequestsTable).values({
-      entityType, entityId, entityDescription, reason, requestedBy: user.id, status: "pending",
-    }).returning();
-    res.status(201).json(request);
-  } catch (e: any) { res.status(500).json({ error: e.message }); }
+  const [request] = await db.insert(deleteRequestsTable).values({
+    entityType, entityId, entityDescription, reason, requestedBy: user.id, status: "pending",
+  }).returning();
+  res.status(201).json(request);
 });
 
 router.put("/delete-requests/:id/approve", requireAuth, requireRole("admin"), async (req, res) => {
   const user = (req as any).currentUser;
   const reqId = parseInt(req.params.id);
-  try {
-    const [request] = await db.select().from(deleteRequestsTable).where(eq(deleteRequestsTable.id, reqId));
-    if (!request) return res.status(404).json({ error: "Запрос не найден" });
-    if (request.status !== "pending") return res.status(400).json({ error: "Запрос уже обработан" });
+  const [request] = await db.select().from(deleteRequestsTable).where(eq(deleteRequestsTable.id, reqId));
+  if (!request) throw new NotFoundError("Запрос не найден");
+  if (request.status !== "pending") throw new AppError(400, "Запрос уже обработан");
 
-    // Perform the actual soft-delete based on entity type
-    await performSoftDelete(request.entityType, request.entityId, user.id, request.entityDescription || "");
+  // Perform the actual soft-delete based on entity type
+  await performSoftDelete(request.entityType, request.entityId, user.id, request.entityDescription || "");
 
-    const [updated] = await db.update(deleteRequestsTable)
-      .set({ status: "approved", reviewedBy: user.id, reviewedAt: new Date(), reviewNote: req.body.note || null })
-      .where(eq(deleteRequestsTable.id, reqId)).returning();
-    res.json(updated);
-  } catch (e: any) { res.status(500).json({ error: e.message }); }
+  const [updated] = await db.update(deleteRequestsTable)
+    .set({ status: "approved", reviewedBy: user.id, reviewedAt: new Date(), reviewNote: req.body.note || null })
+    .where(eq(deleteRequestsTable.id, reqId)).returning();
+  res.json(updated);
 });
 
 router.put("/delete-requests/:id/reject", requireAuth, requireRole("admin"), async (req, res) => {
   const user = (req as any).currentUser;
-  try {
-    const [updated] = await db.update(deleteRequestsTable)
-      .set({ status: "rejected", reviewedBy: user.id, reviewedAt: new Date(), reviewNote: req.body.note || null })
-      .where(eq(deleteRequestsTable.id, parseInt(req.params.id))).returning();
-    res.json(updated);
-  } catch (e: any) { res.status(500).json({ error: e.message }); }
+  const [updated] = await db.update(deleteRequestsTable)
+    .set({ status: "rejected", reviewedBy: user.id, reviewedAt: new Date(), reviewNote: req.body.note || null })
+    .where(eq(deleteRequestsTable.id, parseInt(req.params.id))).returning();
+  res.json(updated);
 });
 
 async function performSoftDelete(entityType: string, entityId: number, deletedBy: number, entityName: string) {

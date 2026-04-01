@@ -11,5 +11,7 @@ export * from "./stock_movements";
 export * from "./finance";
 export * from "./supplier_orders";
 export * from "./audit";
+export * from "./notifications";
 export * from "./modules";
 export * from "./trash";
+export * from "./sales";
