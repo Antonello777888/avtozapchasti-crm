@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useSuppliers, useCreateSupplier, useUpdateSupplier, useDeleteSupplier, useMe } from "@/lib/api";
-import { Plus, Search, Phone, Mail, Edit2, Trash2, Truck, Globe } from "lucide-react";
+import { Plus, Search, Phone, Mail, Edit2, Trash2, Truck, Globe, Send } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
 import { RequestDeleteModal } from "@/components/RequestDeleteModal";
@@ -10,6 +10,7 @@ export default function SuppliersPage() {
   const [modal, setModal] = useState<"none" | "create" | "edit">("none");
   const [editSupplier, setEditSupplier] = useState<any>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
+  const [requestDeleteTarget, setRequestDeleteTarget] = useState<{ id: number; name: string } | null>(null);
   const [form, setForm] = useState({ name: "", contactPerson: "", phone: "", email: "", website: "", inn: "", address: "", terms: "", deliveryDays: "" });
   const { toast } = useToast();
 
@@ -92,7 +93,10 @@ export default function SuppliersPage() {
                   <td className="px-4 py-3">
                     <div className="flex gap-1.5 justify-end">
                       <button onClick={() => openEdit(s)} className="p-1.5 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-lg"><Edit2 size={14} /></button>
-                      {isAdmin && <button onClick={() => setDeleteTarget({ id: s.id, name: s.name })} className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg"><Trash2 size={14} /></button>}
+                      {isAdmin
+                        ? <button onClick={() => setDeleteTarget({ id: s.id, name: s.name })} className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg" title="Удалить"><Trash2 size={14} /></button>
+                        : <button onClick={() => setRequestDeleteTarget({ id: s.id, name: s.name })} className="p-1.5 text-muted-foreground hover:text-amber-600 hover:bg-amber-50 rounded-lg" title="Запросить удаление"><Send size={14} /></button>
+                      }
                     </div>
                   </td>
                 </tr>
@@ -144,6 +148,14 @@ export default function SuppliersPage() {
           isDeleting={deleteMut.isPending}
           onClose={() => setDeleteTarget(null)}
           onDelete={handleConfirmDelete}
+        />
+      )}
+      {requestDeleteTarget && (
+        <RequestDeleteModal
+          entityType="supplier"
+          entityId={requestDeleteTarget.id}
+          entityDescription={`Поставщик: ${requestDeleteTarget.name}`}
+          onClose={() => setRequestDeleteTarget(null)}
         />
       )}
     </div>

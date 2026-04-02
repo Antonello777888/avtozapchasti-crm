@@ -4,8 +4,9 @@ import {
   useProducts, useDeleteReceipt, useMe, useReceipt, useUpdateReceipt,
 } from "@/lib/api";
 import { Link } from "wouter";
-import { Plus, FileText, Trash2, Search, X, Pencil, AlertCircle } from "lucide-react";
+import { Plus, FileText, Trash2, Search, X, Pencil, AlertCircle, Send } from "lucide-react";
 import { ReceiptDeleteModal } from "@/components/ReceiptDeleteModal";
+import { RequestDeleteModal } from "@/components/RequestDeleteModal";
 import { QuickCreateSupplier, QuickCreateWarehouse } from "@/components/QuickCreate";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
@@ -390,6 +391,7 @@ export default function ReceiptsPage() {
   const [createModal, setCreateModal] = useState(false);
   const [editId, setEditId] = useState<number | null>(null);
   const [deleteReceiptId, setDeleteReceiptId] = useState<number | null>(null);
+  const [requestDeleteTarget, setRequestDeleteTarget] = useState<{ id: number; number: string } | null>(null);
 
   const { data: deleteReceiptData } = useReceipt(deleteReceiptId ?? 0);
 
@@ -498,11 +500,17 @@ export default function ReceiptsPage() {
                         title="Редактировать">
                         <Pencil size={14} />
                       </button>
-                      {isAdmin && (
+                      {isAdmin ? (
                         <button onClick={() => setDeleteReceiptId(r.id)}
                           className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded transition-colors"
                           title="Удалить приход">
                           <Trash2 size={14} />
+                        </button>
+                      ) : (
+                        <button onClick={() => setRequestDeleteTarget({ id: r.id, number: r.number ?? String(r.id) })}
+                          className="p-1.5 text-muted-foreground hover:text-amber-600 hover:bg-amber-50 rounded transition-colors"
+                          title="Запросить удаление">
+                          <Send size={14} />
                         </button>
                       )}
                     </div>
@@ -534,6 +542,15 @@ export default function ReceiptsPage() {
           products={products}
           onClose={() => setEditId(null)}
           onSuccess={refetch}
+        />
+      )}
+
+      {requestDeleteTarget && (
+        <RequestDeleteModal
+          entityType="receipt"
+          entityId={requestDeleteTarget.id}
+          entityDescription={`Приходная накладная #${requestDeleteTarget.number}`}
+          onClose={() => setRequestDeleteTarget(null)}
         />
       )}
 

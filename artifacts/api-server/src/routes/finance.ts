@@ -44,6 +44,17 @@ router.put("/finance/accounts/:id", requireAuth, requireRole("admin"), validate(
   res.json(account);
 });
 
+router.delete("/finance/accounts/:id", requireAuth, requireRole("admin"), async (req, res) => {
+  const id = parseInt(req.params.id);
+  const [account] = await db.select().from(financeAccountsTable).where(eq(financeAccountsTable.id, id));
+  if (!account) throw new NotFoundError("Счёт не найден");
+  if (Number(account.balance) !== 0) throw new AppError(400, "Нельзя удалить счёт с ненулевым балансом");
+  const [updated] = await db.update(financeAccountsTable)
+    .set({ isActive: false, updatedAt: new Date() })
+    .where(eq(financeAccountsTable.id, id)).returning();
+  res.json(updated);
+});
+
 // ── Payments / transactions ──────────────────────────────────────────────
 router.get("/finance/payments", requireAuth, async (req, res) => {
   const { type, accountId, dateFrom, dateTo, page = "1", limit = "20" } = req.query as Record<string, string>;
@@ -77,6 +88,23 @@ router.get("/finance/payments", requireAuth, async (req, res) => {
     .orderBy(desc(paymentsTable.createdAt)).limit(limitNum).offset(offset);
   const payments = rows.map(r => ({ ...r.payment, orderNumber: r.orderNumber, createdByName: r.createdByName }));
   res.json({ data: payments, total: Number(total.count), page: pageNum, limit: limitNum });
+});
+
+router.delete("/finance/payments/:id", requireAuth, requireRole("admin"), async (req, res) => {
+  const id = parseInt(req.params.id);
+  const [payment] = await db.select().from(paymentsTable).where(and(eq(paymentsTable.id, id), isNull(paymentsTable.deletedAt)));
+  if (!payment) throw new NotFoundError("Транзакция не найдена");
+
+  await db.transaction(async (tx) => {
+    // Reverse balance changes for each payment item
+    const items = await tx.select().from(paymentItemsTable).where(eq(paymentItemsTable.paymentId, id));
+    for (const item of items) {
+      const delta = payment.type === "income" ? -Number(item.amount) : Number(item.amount);
+      await tx.execute(sql`UPDATE finance_accounts SET balance = balance + ${delta} WHERE id = ${item.accountId}`);
+    }
+    await tx.update(paymentsTable).set({ deletedAt: new Date() }).where(eq(paymentsTable.id, id));
+  });
+  res.json({ success: true });
 });
 
 // ── Summary / P&L ──────────────────────────────────────────────

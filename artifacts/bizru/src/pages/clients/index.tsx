@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { useClients, useCreateClient, useUpdateClient, useDeleteClient, useMe, useBulkDeleteClients, downloadClientTemplate, exportClients, importClients } from "@/lib/api";
-import { Plus, Search, Phone, Car, Edit2, Trash2, User, Building2, AlertTriangle, Lock, ChevronRight, Mail, Download, Upload, FileDown, CheckSquare, Square, X, ArrowUpDown } from "lucide-react";
+import { Plus, Search, Phone, Car, Edit2, Trash2, User, Building2, AlertTriangle, Lock, ChevronRight, Mail, Download, Upload, FileDown, CheckSquare, Square, X, ArrowUpDown, Send } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
 import { RequestDeleteModal } from "@/components/RequestDeleteModal";
@@ -19,6 +19,7 @@ export default function ClientsPage() {
   const [modal, setModal] = useState<"none" | "create" | "edit">("none");
   const [editClient, setEditClient] = useState<any>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
+  const [requestDeleteClientTarget, setRequestDeleteClientTarget] = useState<{ id: number; name: string } | null>(null);
   const [form, setForm] = useState({ name: "", type: "retail", comment: "", noOrder: false, prepaymentOnly: false, phones: [{ phone: "", label: "Основной" }], emails: [] as any[] });
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [bulkDeleteConfirm, setBulkDeleteConfirm] = useState(false);
@@ -241,9 +242,13 @@ export default function ClientsPage() {
                       <button onClick={() => openEdit(c)} className="p-1.5 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-lg transition-colors">
                         <Edit2 size={14} />
                       </button>
-                      {isAdmin && (
-                        <button onClick={() => setDeleteTarget({ id: c.id, name: c.name })} className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg transition-colors">
+                      {isAdmin ? (
+                        <button onClick={() => setDeleteTarget({ id: c.id, name: c.name })} className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg transition-colors" title="Удалить">
                           <Trash2 size={14} />
+                        </button>
+                      ) : (
+                        <button onClick={() => setRequestDeleteClientTarget({ id: c.id, name: c.name })} className="p-1.5 text-muted-foreground hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors" title="Запросить удаление">
+                          <Send size={14} />
                         </button>
                       )}
                     </div>
@@ -370,6 +375,14 @@ export default function ClientsPage() {
           isDeleting={deleteMut.isPending}
           onClose={() => setDeleteTarget(null)}
           onDelete={handleConfirmDelete}
+        />
+      )}
+      {requestDeleteClientTarget && (
+        <RequestDeleteModal
+          entityType="client"
+          entityId={requestDeleteClientTarget.id}
+          entityDescription={`Клиент: ${requestDeleteClientTarget.name}`}
+          onClose={() => setRequestDeleteClientTarget(null)}
         />
       )}
     </div>

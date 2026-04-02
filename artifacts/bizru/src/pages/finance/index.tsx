@@ -2,17 +2,18 @@ import { useState } from "react";
 import {
   useFinanceAccounts, useFinanceSummary, useFinancePayments,
   useCreateFinanceAccount, useTransfer, useCreatePayment,
-  useAccountTransactions,
+  useAccountTransactions, useDeleteFinanceAccount, useDeleteFinancePayment, useMe,
 } from "@/lib/api";
 import { Link } from "wouter";
 import {
   Plus, Wallet, ArrowUpRight, ArrowDownRight, ArrowLeftRight,
   TrendingUp, ExternalLink, ChevronRight, X, PlusCircle, MinusCircle,
-  History, User, Clock,
+  History, User, Clock, Trash2, Send,
 } from "lucide-react";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
 import { useToast } from "@/hooks/use-toast";
+import { RequestDeleteModal } from "@/components/RequestDeleteModal";
 
 const ACCOUNT_TYPE_LABEL: Record<string, string> = {
   cash: "Касса", terminal: "Терминал", bank: "Банк", other: "Прочее",
@@ -251,15 +252,22 @@ function AccountPanel({ account, onClose, onOperationDone }: {
 export default function FinancePage() {
   const { data: accounts, refetch: refetchAccounts } = useFinanceAccounts();
   const { data: summary } = useFinanceSummary();
-  const { data: paymentsData } = useFinancePayments({ limit: 30 });
+  const { data: paymentsData, refetch: refetchPayments } = useFinancePayments({ limit: 30 });
   const createAccountMut = useCreateFinanceAccount();
+  const deleteAccountMut = useDeleteFinanceAccount();
+  const deletePaymentMut = useDeleteFinancePayment();
   const transferMut = useTransfer();
+  const { data: currentUser } = useMe();
+  const isAdmin = (currentUser as any)?.role === "admin";
   const { toast } = useToast();
 
   const [modal, setModal] = useState<"none" | "account" | "transfer">("none");
   const [selectedAccount, setSelectedAccount] = useState<any | null>(null);
   const [accountForm, setAccountForm] = useState({ name: "", type: "cash" });
   const [transferForm, setTransferForm] = useState({ fromAccountId: "", toAccountId: "", amount: "", comment: "" });
+  const [deleteAccountTarget, setDeleteAccountTarget] = useState<any | null>(null);
+  const [deletePaymentTarget, setDeletePaymentTarget] = useState<any | null>(null);
+  const [requestDeleteModal, setRequestDeleteModal] = useState<{ entityType: string; entityId: number; entityDescription: string } | null>(null);
 
   const payments = paymentsData?.data ?? [];
   const accountList = accounts ?? [];
@@ -292,6 +300,27 @@ export default function FinancePage() {
       const fresh = (accounts ?? []).find((a: any) => a.id === selectedAccount?.id);
       if (fresh) setSelectedAccount(fresh);
     }, 500);
+  }
+
+  async function handleDeleteAccount(account: any) {
+    try {
+      await deleteAccountMut.mutateAsync(account.id);
+      setDeleteAccountTarget(null);
+      toast({ title: "Счёт удалён" });
+    } catch (e: any) {
+      toast({ title: "Ошибка", description: e.message, variant: "destructive" });
+    }
+  }
+
+  async function handleDeletePayment(payment: any) {
+    try {
+      await deletePaymentMut.mutateAsync(payment.id);
+      refetchPayments();
+      setDeletePaymentTarget(null);
+      toast({ title: "Транзакция удалена", description: "Баланс счёта скорректирован" });
+    } catch (e: any) {
+      toast({ title: "Ошибка", description: e.message, variant: "destructive" });
+    }
   }
 
   return (
@@ -337,25 +366,41 @@ export default function FinancePage() {
         <h2 className="text-lg font-semibold mb-3">Счета</h2>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {accountList.map((a: any) => (
-            <button
-              key={a.id}
-              onClick={() => setSelectedAccount(a)}
-              className="border border-border rounded-xl p-5 bg-card shadow-sm text-left hover:border-primary/50 hover:shadow-md transition-all group">
-              <div className="flex items-center gap-3 mb-3">
-                <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center group-hover:bg-primary/20 transition-colors">
-                  <Wallet size={18} className="text-primary" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="font-semibold truncate">{a.name}</div>
-                  <div className={`text-xs px-1.5 py-0.5 rounded-full inline-block mt-0.5 ${ACCOUNT_TYPE_COLOR[a.type] || "bg-gray-100 text-gray-600"}`}>
-                    {ACCOUNT_TYPE_LABEL[a.type] || a.type}
+            <div key={a.id} className="border border-border rounded-xl p-5 bg-card shadow-sm hover:border-primary/50 hover:shadow-md transition-all group relative">
+              <button onClick={() => setSelectedAccount(a)} className="w-full text-left">
+                <div className="flex items-center gap-3 mb-3">
+                  <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center group-hover:bg-primary/20 transition-colors">
+                    <Wallet size={18} className="text-primary" />
                   </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="font-semibold truncate">{a.name}</div>
+                    <div className={`text-xs px-1.5 py-0.5 rounded-full inline-block mt-0.5 ${ACCOUNT_TYPE_COLOR[a.type] || "bg-gray-100 text-gray-600"}`}>
+                      {ACCOUNT_TYPE_LABEL[a.type] || a.type}
+                    </div>
+                  </div>
+                  <ChevronRight size={16} className="text-muted-foreground group-hover:text-primary transition-colors flex-shrink-0" />
                 </div>
-                <ChevronRight size={16} className="text-muted-foreground group-hover:text-primary transition-colors flex-shrink-0" />
+                <div className="text-2xl font-bold font-mono">{fmt(a.balance)} ₽</div>
+                <div className="text-xs text-muted-foreground mt-1">Нажмите для просмотра истории</div>
+              </button>
+              <div className="flex gap-1 mt-3 pt-3 border-t border-border" onClick={e => e.stopPropagation()}>
+                {isAdmin ? (
+                  <button
+                    onClick={() => setDeleteAccountTarget(a)}
+                    className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-destructive hover:bg-destructive/10 px-2 py-1 rounded-lg transition-colors"
+                  >
+                    <Trash2 size={12} /> Удалить
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => setRequestDeleteModal({ entityType: "account", entityId: a.id, entityDescription: `Счёт: ${a.name}` })}
+                    className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-amber-600 hover:bg-amber-50 px-2 py-1 rounded-lg transition-colors"
+                  >
+                    <Send size={12} /> Запросить удаление
+                  </button>
+                )}
               </div>
-              <div className="text-2xl font-bold font-mono">{fmt(a.balance)} ₽</div>
-              <div className="text-xs text-muted-foreground mt-1">Нажмите для просмотра истории</div>
-            </button>
+            </div>
           ))}
           {accountList.length === 0 && (
             <div className="col-span-3 text-center py-12 text-muted-foreground text-sm border border-dashed border-border rounded-xl">
@@ -380,11 +425,12 @@ export default function FinancePage() {
                   <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Причина / Документ</th>
                   <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Кто</th>
                   <th className="text-right px-4 py-3 font-semibold text-muted-foreground">Сумма</th>
+                  <th className="w-10" />
                 </tr>
               </thead>
               <tbody>
                 {payments.map((p: any) => (
-                  <tr key={p.id} className="border-b border-border last:border-0 hover:bg-muted/20">
+                  <tr key={p.id} className="border-b border-border last:border-0 hover:bg-muted/20 group">
                     <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">
                       {format(new Date(p.createdAt), "dd.MM.yyyy HH:mm", { locale: ru })}
                     </td>
@@ -419,6 +465,27 @@ export default function FinancePage() {
                       "text-blue-600"
                     }`}>
                       {p.type === "income" ? "+" : p.type === "expense" ? "−" : "↔"}{fmt(p.totalAmount)} ₽
+                    </td>
+                    <td className="px-2 py-3">
+                      <div className="opacity-0 group-hover:opacity-100 transition-opacity">
+                        {isAdmin ? (
+                          <button
+                            onClick={() => setDeletePaymentTarget(p)}
+                            className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg transition-colors"
+                            title="Удалить транзакцию"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        ) : (
+                          <button
+                            onClick={() => setRequestDeleteModal({ entityType: "payment", entityId: p.id, entityDescription: `Транзакция #${p.id} — ${fmt(p.totalAmount)} ₽` })}
+                            className="p-1.5 text-muted-foreground hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors"
+                            title="Запросить удаление"
+                          >
+                            <Send size={13} />
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -474,6 +541,54 @@ export default function FinancePage() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Delete account confirmation */}
+      {deleteAccountTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/40" onClick={() => setDeleteAccountTarget(null)} />
+          <div className="relative bg-background rounded-xl shadow-2xl w-full max-w-sm p-6 border border-border">
+            <h2 className="text-lg font-bold mb-2">Удалить счёт?</h2>
+            <p className="text-sm text-muted-foreground mb-1">Счёт <strong>{deleteAccountTarget.name}</strong> будет деактивирован.</p>
+            <p className="text-xs text-amber-600 bg-amber-50 rounded-lg px-3 py-2 mb-4 border border-amber-200">Удалить можно только счёт с нулевым балансом.</p>
+            <div className="flex gap-2 justify-end">
+              <button onClick={() => setDeleteAccountTarget(null)} className="px-4 py-2 text-sm border border-border rounded-lg hover:bg-muted">Отмена</button>
+              <button onClick={() => handleDeleteAccount(deleteAccountTarget)} disabled={deleteAccountMut.isPending}
+                className="px-4 py-2 text-sm bg-destructive text-destructive-foreground rounded-lg hover:bg-destructive/90 disabled:opacity-50 font-medium">
+                {deleteAccountMut.isPending ? "Удаление..." : "Удалить"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete payment confirmation */}
+      {deletePaymentTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/40" onClick={() => setDeletePaymentTarget(null)} />
+          <div className="relative bg-background rounded-xl shadow-2xl w-full max-w-sm p-6 border border-border">
+            <h2 className="text-lg font-bold mb-2">Удалить транзакцию?</h2>
+            <p className="text-sm text-muted-foreground mb-1">Транзакция #{deletePaymentTarget.id} на сумму <strong>{fmt(deletePaymentTarget.totalAmount)} ₽</strong> будет удалена.</p>
+            <p className="text-xs text-red-600 bg-red-50 rounded-lg px-3 py-2 mb-4 border border-red-200">Баланс связанного счёта будет скорректирован автоматически.</p>
+            <div className="flex gap-2 justify-end">
+              <button onClick={() => setDeletePaymentTarget(null)} className="px-4 py-2 text-sm border border-border rounded-lg hover:bg-muted">Отмена</button>
+              <button onClick={() => handleDeletePayment(deletePaymentTarget)} disabled={deletePaymentMut.isPending}
+                className="px-4 py-2 text-sm bg-destructive text-destructive-foreground rounded-lg hover:bg-destructive/90 disabled:opacity-50 font-medium">
+                {deletePaymentMut.isPending ? "Удаление..." : "Удалить"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Request delete modal (for managers) */}
+      {requestDeleteModal && (
+        <RequestDeleteModal
+          entityType={requestDeleteModal.entityType}
+          entityId={requestDeleteModal.entityId}
+          entityDescription={requestDeleteModal.entityDescription}
+          onClose={() => setRequestDeleteModal(null)}
+        />
       )}
 
       {/* Transfer modal */}

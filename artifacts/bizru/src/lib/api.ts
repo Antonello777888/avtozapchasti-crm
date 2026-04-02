@@ -347,6 +347,20 @@ export function useFinanceAccount(id: number) {
 export function useAccountTransactions(accountId: number, params?: Record<string, any>) {
   return useQuery({ queryKey: ["finance-payments", { accountId, ...params }], queryFn: () => get<any>("/finance/payments", { accountId, limit: 100, ...params }), enabled: !!accountId });
 }
+export function useDeleteFinanceAccount() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => del<any>(`/finance/accounts/${id}`),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["finance-accounts"] }); qc.invalidateQueries({ queryKey: ["finance-summary"] }); },
+  });
+}
+export function useDeleteFinancePayment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => del<any>(`/finance/payments/${id}`),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["finance-payments"] }); qc.invalidateQueries({ queryKey: ["finance-accounts"] }); qc.invalidateQueries({ queryKey: ["finance-summary"] }); },
+  });
+}
 
 // ── Supplier orders ──────────────────────────────────────────────
 export function useSupplierOrders(params?: Record<string, any>) {
@@ -533,6 +547,10 @@ export function useApproveDeleteRequest() {
       qc.invalidateQueries({ queryKey: ["products"] });
       qc.invalidateQueries({ queryKey: ["receipts"] });
       qc.invalidateQueries({ queryKey: ["supplier-orders"] });
+      qc.invalidateQueries({ queryKey: ["writeoffs"] });
+      qc.invalidateQueries({ queryKey: ["finance-accounts"] });
+      qc.invalidateQueries({ queryKey: ["finance-payments"] });
+      qc.invalidateQueries({ queryKey: ["finance-summary"] });
       qc.invalidateQueries({ queryKey: ["dashboard"] });
     },
   });

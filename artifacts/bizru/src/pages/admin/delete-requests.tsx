@@ -12,7 +12,7 @@ const STATUS_COLOR: Record<string, string> = {
 const ENTITY_LABEL: Record<string, string> = {
   order: "Заказ клиента", client: "Клиент", supplier: "Поставщик",
   product: "Товар", receipt: "Приходная накладная", writeoff: "Списание",
-  supplier_order: "Заказ поставщику",
+  supplier_order: "Заказ поставщику", account: "Счёт", payment: "Транзакция",
 };
 
 function fmt(d: string | null) {

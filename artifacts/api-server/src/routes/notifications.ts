@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { auditLogTable, deleteRequestsTable, clientsTable, suppliersTable, productsTable, supplierOrdersTable, trashItemsTable } from "@workspace/db/schema";
+import { auditLogTable, deleteRequestsTable, clientsTable, suppliersTable, productsTable, supplierOrdersTable, trashItemsTable, financeAccountsTable, paymentsTable, paymentItemsTable } from "@workspace/db/schema";
 import { eq, desc, sql, and, isNull } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middlewares/auth.js";
 import { AppError, NotFoundError } from "../middlewares/error-handler.js";
@@ -134,6 +134,30 @@ async function performSoftDelete(entityType: string, entityId: number, deletedBy
       if (entity) {
         await db.insert(trashItemsTable).values({ entityType: "writeoff", entityId, entityNumber: String((entity as any).number || entityId), entityName: `Списание #${(entity as any).number || entityId}`, entityData: entity as any, deletedBy, expiresAt: expiry });
         await db.update(writeoffsTable).set({ deletedAt: new Date() }).where(eq(writeoffsTable.id, entityId));
+      }
+      break;
+    }
+    case "account": {
+      const [entity] = await db.select().from(financeAccountsTable).where(eq(financeAccountsTable.id, entityId));
+      if (entity) {
+        if (Number(entity.balance) !== 0) throw new AppError(400, "Нельзя удалить счёт с ненулевым балансом");
+        await db.insert(trashItemsTable).values({ entityType: "account", entityId, entityNumber: String(entityId), entityName: entity.name || entityName, entityData: entity as any, deletedBy, expiresAt: expiry });
+        await db.update(financeAccountsTable).set({ isActive: false, updatedAt: new Date() }).where(eq(financeAccountsTable.id, entityId));
+      }
+      break;
+    }
+    case "payment": {
+      const [entity] = await db.select().from(paymentsTable).where(and(eq(paymentsTable.id, entityId), isNull(paymentsTable.deletedAt)));
+      if (entity) {
+        await db.transaction(async (tx) => {
+          const items = await tx.select().from(paymentItemsTable).where(eq(paymentItemsTable.paymentId, entityId));
+          for (const item of items) {
+            const delta = entity.type === "income" ? -Number(item.amount) : Number(item.amount);
+            await tx.execute(sql`UPDATE finance_accounts SET balance = balance + ${delta} WHERE id = ${item.accountId}`);
+          }
+          await tx.insert(trashItemsTable).values({ entityType: "payment", entityId, entityNumber: String(entityId), entityName: `Транзакция #${entityId}`, entityData: entity as any, deletedBy, expiresAt: expiry });
+          await tx.update(paymentsTable).set({ deletedAt: new Date() }).where(eq(paymentsTable.id, entityId));
+        });
       }
       break;
     }

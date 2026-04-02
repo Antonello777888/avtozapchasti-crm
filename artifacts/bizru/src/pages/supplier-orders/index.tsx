@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useSupplierOrders, useUpdateSupplierOrder, useSuppliers, useDeleteSupplierOrder, useMe } from "@/lib/api";
 import { Link, useLocation } from "wouter";
-import { ClipboardList, Trash2 } from "lucide-react";
+import { ClipboardList, Trash2, Send } from "lucide-react";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
 import { useToast } from "@/hooks/use-toast";
@@ -30,6 +30,7 @@ export default function SupplierOrdersPage() {
   const deleteMut = useDeleteSupplierOrder();
   const { toast } = useToast();
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
+  const [requestDeleteTarget, setRequestDeleteTarget] = useState<{ id: number; name: string } | null>(null);
 
   const onSort = (key: string) => setSort(prev => nextSort(prev, key));
 
@@ -131,10 +132,15 @@ export default function SupplierOrdersPage() {
                           <option key={k} value={k}>{v.label}</option>
                         ))}
                       </select>
-                      {isAdmin && (
+                      {isAdmin ? (
                         <button onClick={() => setDeleteTarget({ id: order.id, name: `Заказ №${order.number}` })}
                           className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded transition-colors opacity-0 group-hover:opacity-100">
                           <Trash2 size={14} />
+                        </button>
+                      ) : (
+                        <button onClick={() => setRequestDeleteTarget({ id: order.id, name: `Заказ поставщику №${order.number}` })}
+                          className="p-1.5 text-muted-foreground hover:text-amber-600 hover:bg-amber-50 rounded transition-colors opacity-0 group-hover:opacity-100">
+                          <Send size={14} />
                         </button>
                       )}
                     </div>
@@ -153,6 +159,14 @@ export default function SupplierOrdersPage() {
           isDeleting={deleteMut.isPending}
           onClose={() => setDeleteTarget(null)}
           onDelete={handleConfirmDelete}
+        />
+      )}
+      {requestDeleteTarget && (
+        <RequestDeleteModal
+          entityType="supplier_order"
+          entityId={requestDeleteTarget.id}
+          entityDescription={requestDeleteTarget.name}
+          onClose={() => setRequestDeleteTarget(null)}
         />
       )}
     </div>

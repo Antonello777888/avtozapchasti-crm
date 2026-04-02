@@ -14,7 +14,7 @@ interface RequestDeleteModalProps {
 const ENTITY_LABELS: Record<string, string> = {
   order: "заказ", client: "клиента", supplier: "поставщика",
   product: "товар", receipt: "приходную накладную", writeoff: "списание",
-  supplier_order: "заказ поставщику",
+  supplier_order: "заказ поставщику", account: "счёт", payment: "транзакцию",
 };
 
 export function RequestDeleteModal({ entityType, entityId, entityDescription, onClose, onSuccess }: RequestDeleteModalProps) {

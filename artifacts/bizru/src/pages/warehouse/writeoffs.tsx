@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiGet, apiPost, useDeleteWriteoff, useMe } from "@/lib/api";
-import { Plus, Trash2, Search, Package, Minus } from "lucide-react";
+import { Plus, Trash2, Search, Package, Minus, Send } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
 import { RequestDeleteModal } from "@/components/RequestDeleteModal";
@@ -40,6 +40,7 @@ export default function WriteoffsPage() {
   const [page] = useState(1);
   const [modal, setModal] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
+  const [requestDeleteTarget, setRequestDeleteTarget] = useState<{ id: number; name: string } | null>(null);
   const [warehouseId, setWarehouseId] = useState("");
   const [reason, setReason] = useState("");
   const [items, setItems] = useState<any[]>([]);
@@ -130,10 +131,15 @@ export default function WriteoffsPage() {
                   <td className="px-4 py-3 text-right font-semibold text-red-600">−{m.quantity}</td>
                   <td className="px-4 py-3 text-muted-foreground">{m.notes || "—"}</td>
                   <td className="px-4 py-3">
-                    {isAdmin && (
+                    {isAdmin ? (
                       <button onClick={() => setDeleteTarget({ id: m.id, name: m.productName || `Списание #${m.id}` })}
                         className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded transition-colors opacity-0 group-hover:opacity-100">
                         <Trash2 size={14} />
+                      </button>
+                    ) : (
+                      <button onClick={() => setRequestDeleteTarget({ id: m.id, name: `Списание #${m.id}` })}
+                        className="p-1.5 text-muted-foreground hover:text-amber-600 hover:bg-amber-50 rounded transition-colors opacity-0 group-hover:opacity-100">
+                        <Send size={14} />
                       </button>
                     )}
                   </td>
@@ -244,6 +250,14 @@ export default function WriteoffsPage() {
           isDeleting={deleteMut.isPending}
           onClose={() => setDeleteTarget(null)}
           onDelete={handleConfirmDelete}
+        />
+      )}
+      {requestDeleteTarget && (
+        <RequestDeleteModal
+          entityType="writeoff"
+          entityId={requestDeleteTarget.id}
+          entityDescription={requestDeleteTarget.name}
+          onClose={() => setRequestDeleteTarget(null)}
         />
       )}
     </div>

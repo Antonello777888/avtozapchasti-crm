@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { Link } from "wouter";
 import { useProducts, useCreateProduct, useUpdateProduct, useDeleteProduct, useUnits, useWarehouses, useMe, useBulkDeleteProducts, downloadProductTemplate, exportProducts, importProducts } from "@/lib/api";
-import { Plus, Search, Edit2, Trash2, Package, CheckSquare, Square, X, Download, Upload, FileDown, Warehouse } from "lucide-react";
+import { Plus, Search, Edit2, Trash2, Package, CheckSquare, Square, X, Download, Upload, FileDown, Warehouse, Send } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { DeleteConfirmModal } from "@/components/DeleteConfirmModal";
 import { RequestDeleteModal } from "@/components/RequestDeleteModal";
@@ -15,6 +15,7 @@ export default function ProductsPage() {
   const [modal, setModal] = useState<"none" | "create" | "edit">("none");
   const [editProduct, setEditProduct] = useState<any>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
+  const [requestDeleteTarget, setRequestDeleteTarget] = useState<{ id: number; name: string } | null>(null);
   const [form, setForm] = useState({ article: "", brand: "", name: "", unitId: "", description: "", retailPrice: "", costPrice: "" });
   const [receiveWh, setReceiveWh] = useState({ enabled: false, warehouseId: "", quantity: "", costPrice: "" });
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -262,7 +263,10 @@ export default function ProductsPage() {
                   <td className="px-4 py-3">
                     <div className="flex gap-1.5 justify-end">
                       <button onClick={() => openEdit(p)} className="p-1.5 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-lg"><Edit2 size={14} /></button>
-                      {isAdmin && <button onClick={() => setDeleteTarget({ id: p.id, name: p.name })} className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg"><Trash2 size={14} /></button>}
+                      {isAdmin
+                        ? <button onClick={() => setDeleteTarget({ id: p.id, name: p.name })} className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg" title="Удалить"><Trash2 size={14} /></button>
+                        : <button onClick={() => setRequestDeleteTarget({ id: p.id, name: p.name })} className="p-1.5 text-muted-foreground hover:text-amber-600 hover:bg-amber-50 rounded-lg" title="Запросить удаление"><Send size={14} /></button>
+                      }
                     </div>
                   </td>
                 </tr>
@@ -369,6 +373,14 @@ export default function ProductsPage() {
           isDeleting={deleteMut.isPending}
           onClose={() => setDeleteTarget(null)}
           onDelete={handleConfirmDelete}
+        />
+      )}
+      {requestDeleteTarget && (
+        <RequestDeleteModal
+          entityType="product"
+          entityId={requestDeleteTarget.id}
+          entityDescription={`Товар: ${requestDeleteTarget.name}`}
+          onClose={() => setRequestDeleteTarget(null)}
         />
       )}
     </div>
