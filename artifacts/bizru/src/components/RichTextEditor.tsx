@@ -52,7 +52,7 @@ export default function RichTextEditor({ value, onChange, placeholder, minHeight
     if (!editor || editor.isDestroyed) return;
     const currentHTML = editor.getHTML();
     if (currentHTML !== value) {
-      editor.commands.setContent(value || "", false);
+      editor.commands.setContent(value || "", { emitUpdate: false });
     }
   }, [value]);
 

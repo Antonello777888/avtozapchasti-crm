@@ -201,7 +201,10 @@ export default function OrdersPage() {
   async function confirmDelete() {
     if (!deleteModal) return;
     try {
-      await deleteOrder.mutateAsync({ id: deleteModal.orderId, cascade: deleteModal.cascade });
+      await deleteOrder.mutateAsync({
+        id: deleteModal.orderId,
+        selectedGroups: deleteModal.cascade ? { realizations: true, returns: true, payments: true, supplierOrders: true, extras: true } : undefined,
+      });
       setDeleteModal(null);
       toast({ title: `Заказ ${deleteModal.orderNumber} удалён` });
       refetch();

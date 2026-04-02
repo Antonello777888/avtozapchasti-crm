@@ -30,7 +30,7 @@ export default function ProductsPage() {
   const { data, isLoading, refetch } = useProducts({ search: search || undefined });
   const { data: units } = useUnits();
   const { data: warehousesData } = useWarehouses();
-  const warehouses: any[] = Array.isArray(warehousesData) ? warehousesData : (warehousesData?.data ?? []);
+  const warehouses: any[] = warehousesData ?? [];
   const createMut = useCreateProduct();
   const updateMut = useUpdateProduct();
   const deleteMut = useDeleteProduct();

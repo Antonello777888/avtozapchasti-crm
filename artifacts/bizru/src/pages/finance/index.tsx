@@ -43,10 +43,10 @@ function AccountPanel({ account, onClose, onOperationDone }: {
 
   async function handleOperation() {
     if (!opForm.amount || Number(opForm.amount) <= 0) {
-      return toast({ title: "Укажите сумму", variant: "destructive" });
+      toast({ title: "Укажите сумму", variant: "destructive" }); return;
     }
     if (!opForm.reason.trim()) {
-      return toast({ title: "Причина обязательна", variant: "destructive" });
+      toast({ title: "Причина обязательна", variant: "destructive" }); return;
     }
     try {
       await createPaymentMut.mutateAsync({

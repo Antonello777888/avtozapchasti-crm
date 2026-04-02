@@ -418,7 +418,7 @@ export default function OrderDetailPage() {
             <ShoppingBag size={14} /> Заказ поставщику
           </button>
           <button
-            onClick={() => isAdmin ? (setDeleteCascade(false), setShowDeleteModal(true)) : setShowRequestDelete(true)}
+            onClick={() => isAdmin ? setShowDeleteModal(true) : setShowRequestDelete(true)}
             className="flex items-center gap-1.5 border border-red-300 text-red-600 px-3 py-1.5 rounded-lg text-sm hover:bg-red-50 dark:hover:bg-red-950/30 font-medium">
             <Trash2 size={14} /> {isAdmin ? "Удалить" : "Запросить удаление"}
           </button>

@@ -16,7 +16,7 @@ export default function CreateProductModal({ open, initialName = "", initialArti
   const createMut = useCreateProduct();
   const { data: units } = useUnits();
   const { data: warehousesData } = useWarehouses();
-  const warehouses: any[] = Array.isArray(warehousesData) ? warehousesData : (warehousesData?.data ?? []);
+  const warehouses: any[] = warehousesData ?? [];
 
   const [form, setForm] = useState({
     article: initialArticle,
